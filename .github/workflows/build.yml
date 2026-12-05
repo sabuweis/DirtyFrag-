@@ -60,23 +60,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Validate signing config
-        if: github.event_name != 'pull_request'
-        run: |
-          if [ "${{ secrets.KEYSTORE }}" = "" ]; then
-            echo "::error::Signing secrets not configured. KEYSTORE secret is required for release builds."
-            exit 1
-          fi
-
-      - name: Create keystore
-        if: github.event_name != 'pull_request'
-        run: |
-          # app/build.gradle.kts signs with app/keystore.jks (gitignored; the README
-          # documents how to generate it), so the KEYSTORE secret has to be decoded
-          # into app/, not into the repo root the upstream workflow used.
-          echo ${{ secrets.KEYSTORE }} | base64 --decode > app/keystore.jks
-          ls -l app/keystore.jks
-
       - name: Download DF LKMs
         uses: actions/download-artifact@v7
         with:
@@ -88,6 +71,37 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      - name: Prepare signing keystore
+        run: |
+          # app/build.gradle.kts signs both debug and release with app/keystore.jks
+          # (store/key pass + alias all hardcoded to "dirtyfrag"), so the file only has
+          # to exist. Order of preference:
+          #   1) KEYSTORE secret  -> decode it (stable signature, recommended)
+          #   2) app/keystore.jks committed in the repo -> use as-is
+          #   3) neither -> generate a throwaway one so the build never dies on signing
+          if [ -n "${{ secrets.KEYSTORE }}" ]; then
+            echo "signing: using KEYSTORE secret"
+            echo "${{ secrets.KEYSTORE }}" | base64 --decode > app/keystore.jks
+          elif [ -f app/keystore.jks ]; then
+            echo "signing: using checked-in app/keystore.jks"
+          else
+            echo "::warning::No KEYSTORE secret and no checked-in keystore. Generating a throwaway keystore: this run's APK will have a different signature than the previous one (install over an old build needs an uninstall first). Uploaded as artifact 'keystore-generated' - commit it as app/keystore.jks or store it as the KEYSTORE secret to lock the signature."
+            keytool -genkeypair -v \
+              -keystore app/keystore.jks \
+              -storetype PKCS12 -storepass dirtyfrag -keypass dirtyfrag \
+              -alias dirtyfrag -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=DirtyFrag, OU=DF, O=DF, L=NA, ST=NA, C=CN"
+            echo "SIGN_GENERATED=1" >> "$GITHUB_ENV"
+          fi
+          ls -l app/keystore.jks
+
+      - name: Upload generated keystore
+        if: env.SIGN_GENERATED == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: keystore-generated
+          path: app/keystore.jks
 
       - uses: gradle/actions/setup-gradle@v6
 
