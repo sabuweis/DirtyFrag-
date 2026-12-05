@@ -107,6 +107,10 @@ jobs:
 
       - name: Build DFRoot APK
         run: |
+          # Files committed from an Android /storage path land in git as 100644, so the
+          # wrapper arrives non-executable ("Permission denied", exit 126). Fix the bit
+          # here as well as in the index.
+          chmod +x gradlew
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             ./gradlew :app:assembleDebug
           else
@@ -125,6 +129,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: DFRoot
+          # push 构建只产出 release APK、PR 构建只产出 debug APK，缺的那个不能让这里报错
+          if-no-files-found: warn
           path: |
             app/build/outputs/apk/release/dirtyfrag.apk
             app/build/outputs/apk/debug/dirtyfrag.apk
