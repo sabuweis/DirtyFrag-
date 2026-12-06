@@ -1,0 +1,126 @@
+<resources>
+    <!-- Light, glassy shell. Accent colours are pinned to the sakura palette so the
+         starting window, ripple and switch track never fall back to a Material
+         default that would clash with the translucent cards. -->
+    <style name="Theme.Sakura" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+
+        <item name="android:windowBackground">@color/bg_base</item>
+        <item name="android:colorBackground">@color/bg_base</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+
+        <item name="colorControlHighlight">@color/ripple</item>
+        <item name="android:textColorHighlight">@color/ripple</item>
+
+        <item name="colorPrimary">@color/sakura_deep</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorPrimaryContainer">@color/sakura_container</item>
+        <item name="colorOnPrimaryContainer">@color/text_main</item>
+        <item name="colorSecondary">@color/lavender</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorSecondaryContainer">@color/sakura_container</item>
+        <item name="colorTertiary">@color/sky</item>
+        <item name="colorSurface">@color/card_glass_strong</item>
+        <item name="colorSurfaceVariant">@color/card_glass</item>
+        <item name="colorSurfaceContainer">@color/card_glass</item>
+        <item name="colorSurfaceContainerLow">@color/card_glass</item>
+        <item name="colorSurfaceContainerHigh">@color/card_glass_strong</item>
+        <item name="colorSurfaceContainerHighest">@color/card_glass_strong</item>
+        <item name="colorOnSurface">@color/text_main</item>
+        <item name="colorOnSurfaceVariant">@color/text_sub</item>
+        <item name="colorOnBackground">@color/text_main</item>
+        <item name="colorOutline">@color/hairline</item>
+        <item name="colorOutlineVariant">@color/divider</item>
+        <item name="colorControlActivated">@color/sakura</item>
+        <item name="android:colorAccent">@color/sakura</item>
+        <item name="colorAccent">@color/sakura</item>
+
+        <item name="android:windowSplashScreenBackground">@color/bg_base</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+
+        <item name="popupMenuStyle">@style/DF_PopupMenu</item>
+        <item name="android:popupMenuStyle">@style/DF_PopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/DF_OverflowMenu</item>
+        <item name="dropDownListViewStyle">@style/DF_DropDownListView</item>
+        <item name="android:itemTextAppearance">@style/DF_MenuText</item>
+        <item name="textAppearanceListItemSmall">@style/DF_MenuText</item>
+        <item name="listPreferredItemHeightSmall">56dp</item>
+        <item name="listPreferredItemPaddingLeft">12dp</item>
+        <item name="listPreferredItemPaddingRight">12dp</item>
+    </style>
+
+    <style name="DF_MenuText" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/text_main</item>
+        <item name="android:gravity">center</item>
+    </style>
+    <style name="ShapeCircle">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+    <style name="DF_PopupMenu" parent="Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_bg</item>
+        <item name="android:popupElevation">16dp</item>
+    </style>
+    <style name="DF_OverflowMenu" parent="Widget.Material3.PopupMenu.Overflow">
+        <item name="android:popupBackground">@drawable/popup_bg</item>
+        <item name="android:popupElevation">16dp</item>
+    </style>
+    <style name="DF_DropDownListView" parent="Widget.AppCompat.ListView.DropDown">
+        <item name="android:divider">@drawable/menu_divider</item>
+        <item name="android:dividerHeight">1dp</item>
+        <item name="android:listSelector">@drawable/menu_item_ripple</item>
+    </style>
+
+    <!-- Large weighted page title, sakura ink. -->
+    <style name="ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:textFontWeight">700</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_main</item>
+    </style>
+
+    <style name="SectionLabel">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.04</item>
+        <item name="android:textColor">@color/text_sub</item>
+    </style>
+
+    <style name="RowTitle">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/text_main</item>
+    </style>
+
+    <style name="RowSubtitle">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/text_sub</item>
+    </style>
+
+    <!-- MD3 LargeFlexibleTopAppBar type scale: the expanded title is
+         headlineMedium (28sp) and the collapsed one titleLarge (22sp), both
+         Normal weight - SukiSU never bolds the app bar title. -->
+    <style name="SukiExpandedTitle" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textColor">@color/text_main</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textFontWeight">400</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+    </style>
+    <style name="SukiCollapsedTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textSize">22sp</item>
+        <item name="android:textColor">@color/text_main</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textFontWeight">400</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+    </style>
+</resources>

@@ -1,0 +1,171 @@
+name: Build
+
+on:
+  push:
+    branches: [master, main, Neo7DirtyFrag]
+    tags: ['v*']
+  pull_request:
+    branches: [master, main, Neo7DirtyFrag]
+  workflow_dispatch:
+
+# The tag push creates the GitHub Release, which needs contents: write. Without this the
+# default token is read-only and softprops/action-gh-release fails with HTTP 403.
+permissions:
+  contents: write
+
+jobs:
+  build-lkms:
+    name: LKMs / ${{ matrix.kmi }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        kmi:
+          - android12-5.10
+          - android13-5.10
+          - android13-5.15
+          - android14-5.15
+          - android14-6.1
+          - android15-6.6
+          - android16-6.12
+          - android17-6.18
+        # Vendor slots: same code, same GKI image as the kernel branch they are
+        # based on, but the .modinfo flag block has to carry the vendor token.
+        # tools/patch_vermagic.py writes it after the LKM has been built.
+        include:
+          - kmi: vivo-5.10
+            image: android12-5.10
+          - kmi: vivo-5.10-233
+            image: android12-5.10
+    container:
+      image: ghcr.io/ylarod/ddk-min:${{ matrix.image || matrix.kmi }}-20260828
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build dfroot.ko
+        run: |
+          cd lkm
+          make -j$(nproc)
+          llvm-objcopy --strip-unneeded \
+            -R .comment -R .note.gnu.build-id -R .note.gnu.property \
+            -R .note.Linux -R .note.GNU-stack \
+            -R .BTF -R .BTF.base -R .llvm_addrsig \
+            -R .hyp.text -R .hyp.bss -R .hyp.rodata -R .hyp.event_ids \
+            -R .hyp.patchable_function_entries -R .hyp.data dfroot.ko
+          mkdir -p $GITHUB_WORKSPACE/out
+          cp dfroot.ko $GITHUB_WORKSPACE/out/dfroot-${{ matrix.kmi }}.ko
+          make clean
+
+      - name: Upload dfroot.ko
+        uses: actions/upload-artifact@v7
+        with:
+          name: df-lkm-${{ matrix.kmi }}
+          path: out/dfroot-${{ matrix.kmi }}.ko
+
+  build-dfroot:
+    needs: build-lkms
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download DF LKMs
+        uses: actions/download-artifact@v7
+        with:
+          pattern: df-lkm-*
+          merge-multiple: true
+          path: app/src/main/jni/ko/
+
+      - name: Patch vendor vermagic
+        run: |
+          # vivo/OriginOS kernels extend MODULE_ARCH_VERMAGIC, and check_modinfo()
+          # -> same_magic() compares that flag block, so the plain DDK module is
+          # refused with "version magic ... modversions aarch64 should be ...
+          # modversions vivo aarch64". The vendor modules are byte-identical
+          # copies of the GKI ones apart from this string.
+          python3 tools/patch_vermagic.py --all-vendor app/src/main/jni/ko
+          for ko in app/src/main/jni/ko/dfroot-vivo-*.ko; do
+            readelf -p .modinfo "$ko" | grep vermagic
+          done
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Prepare signing keystore
+        run: |
+          # app/build.gradle.kts signs both debug and release with app/keystore.jks
+          # (store/key pass + alias all hardcoded to "dirtyfrag"), so the file only has
+          # to exist. Order of preference:
+          #   1) KEYSTORE secret  -> decode it (stable signature, recommended)
+          #   2) app/keystore.jks committed in the repo -> use as-is
+          #   3) neither -> generate a throwaway one so the build never dies on signing
+          if [ -n "${{ secrets.KEYSTORE }}" ]; then
+            echo "signing: using KEYSTORE secret"
+            echo "${{ secrets.KEYSTORE }}" | base64 --decode > app/keystore.jks
+          elif [ -f app/keystore.jks ]; then
+            echo "signing: using checked-in app/keystore.jks"
+          else
+            echo "::warning::No KEYSTORE secret and no checked-in keystore. Generating a throwaway keystore: this run's APK will have a different signature than the previous one (install over an old build needs an uninstall first). Uploaded as artifact 'keystore-generated' - commit it as app/keystore.jks or store it as the KEYSTORE secret to lock the signature."
+            keytool -genkeypair -v \
+              -keystore app/keystore.jks \
+              -storetype PKCS12 -storepass dirtyfrag -keypass dirtyfrag \
+              -alias dirtyfrag -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=DirtyFrag, OU=DF, O=DF, L=NA, ST=NA, C=CN"
+            echo "SIGN_GENERATED=1" >> "$GITHUB_ENV"
+          fi
+          ls -l app/keystore.jks
+
+      - name: Upload generated keystore
+        if: env.SIGN_GENERATED == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: keystore-generated
+          path: app/keystore.jks
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build DFRoot APK
+        run: |
+          # Files committed from an Android /storage path land in git as 100644, so the
+          # wrapper arrives non-executable ("Permission denied", exit 126). Fix the bit
+          # here as well as in the index.
+          chmod +x gradlew
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            ./gradlew :app:assembleDebug
+          else
+            ./gradlew :app:assembleRelease
+          fi
+
+      - name: Stage release asset
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          # app/build.gradle.kts always writes app/build/outputs/apk/release/dirtyfrag.apk,
+          # so the versioned asset name comes from the tag (v1.11 -> DirtyFrag-v1.11.apk).
+          cp app/build/outputs/apk/release/dirtyfrag.apk "DirtyFrag-${GITHUB_REF_NAME}.apk"
+          ls -l DirtyFrag-*.apk
+
+      - name: Upload DFRoot APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: DFRoot
+          # push 构建只产出 release APK、PR 构建只产出 debug APK，缺的那个不能让这里报错
+          if-no-files-found: warn
+          path: |
+            app/build/outputs/apk/release/dirtyfrag.apk
+            app/build/outputs/apk/debug/dirtyfrag.apk
+
+      - name: Build release notes from CHANGELOG
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          # Take just the section for this tag: v1.11 -> the "## 1.11" block.
+          VER="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VER" '/^## /{p = ($0 == "## " ver); next} p' CHANGELOG.md > RELEASE_NOTES.md
+          wc -l RELEASE_NOTES.md
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: DirtyFrag-*.apk
+          body_path: RELEASE_NOTES.md

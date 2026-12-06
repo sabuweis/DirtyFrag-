@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1dp x 16dp pill divider (HomeStatusStyle.DividerWidth/Height) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#2E1A1A1A" />
+    <corners android:radius="1dp" />
+</shape>

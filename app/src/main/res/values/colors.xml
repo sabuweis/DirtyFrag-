@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- Sakura palette, sampled from the SukiSU Nova launcher art / seed colour. -->
+    <color name="sakura">#FFFF9CA8</color>
+    <color name="sakura_deep">#FFE8506F</color>
+    <color name="sakura_container">#FFFFE3E8</color>
+    <color name="lavender">#FFA25AF6</color>
+    <color name="sky">#FF068AFF</color>
+    <color name="apricot">#FFF65A06</color>
+
+    <color name="bg_base">#FFFDF9FB</color>
+    <color name="card_glass">#B8FFFFFF</color>
+    <color name="card_glass_strong">#D9FFFFFF</color>
+    <color name="hairline">#59FFFFFF</color>
+    <color name="divider">#14000000</color>
+    <color name="ripple">#1F000000</color>
+    <color name="track_off">#FFE9E4E7</color>
+
+    <color name="text_main">#FF1B1A1C</color>
+    <color name="text_sub">#FF6F6A70</color>
+    <color name="text_faint">#FF9A949A</color>
+
+    <color name="state_ready">#FFE8506F</color>
+    <color name="state_success">#FF3FA96A</color>
+    <color name="state_warn">#FFF0A63C</color>
+    <color name="state_danger">#FFE5674F</color>
+
+    <color name="ic_launcher_background">#FFFFE3E8</color>
+    <!-- hairline between spec rows, 50% of the outline variant -->
+    <color name="card_line">#14000000</color>
+</resources>

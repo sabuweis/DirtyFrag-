@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CoreSU</string>
+    <string name="app_name_latin">CoreSU</string>
+    <string name="tab_home">主页</string>
+    <string name="tab_settings">设置</string>
+    <string name="version_pill">CoreSU 1.11</string>
+    <!-- CoordinatorLayout behaviour for the collapsing header. Material ships
+         this exact value; declaring it here keeps the app bar linked to
+         AppBarLayout.ScrollingViewBehavior even if the library string moves.
+         trans flag stays false and the class name must match verbatim. -->
+    <string name="appbar_scrolling_view_behavior" translatable="false">com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior</string>
+</resources>

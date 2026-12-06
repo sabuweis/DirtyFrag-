@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Corner ladder lifted from SukiSU Nova's Shape.kt (8 / 12 / 18 / 24 / 32). -->
+    <dimen name="radius_xs">8dp</dimen>
+    <dimen name="radius_sm">12dp</dimen>
+    <dimen name="radius_md">18dp</dimen>
+    <dimen name="radius_lg">24dp</dimen>
+    <dimen name="radius_xl">32dp</dimen>
+
+    <dimen name="page_margin">16dp</dimen>
+    <dimen name="card_gap">12dp</dimen>
+    <dimen name="card_pad">16dp</dimen>
+    <dimen name="bottom_bar_height">64dp</dimen>
+    <dimen name="bottom_bar_inset">88dp</dimen>
+    <dimen name="pill_height">52dp</dimen>
+    <dimen name="switch_width">48dp</dimen>
+    <dimen name="switch_height">28dp</dimen>
+</resources>
