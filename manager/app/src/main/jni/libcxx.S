@@ -36,9 +36,9 @@ execve_err:
 wait_done_mark:
     .asciz "/dev/dfmw2"
 insmod_pre_mark:
-    .asciz "/data/local/tmp/dfi_pre"
+    .asciz DF_MARK_PRE
 insmod_fail_mark:
-    .asciz "/data/local/tmp/dfi_fail"
+    .asciz DF_MARK_FAIL
 before_exec_mark:
     .asciz "/dev/dfmw3"
 

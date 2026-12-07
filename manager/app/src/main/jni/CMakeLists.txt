@@ -20,6 +20,11 @@ message(STATUS "dfroot: payload package = ${DF_MANAGER_PACKAGE}")
 set(DF_APP_DIR "/data/user_de/0/${DF_MANAGER_PACKAGE}")
 set(DF_BOOTSTRAP_PATH "${DF_APP_DIR}/bootstrap")
 set(DF_KSUD_PATH "${DF_APP_DIR}/ksud")
+# Crash-surviving markers. /dev is tmpfs, so anything written there dies with a
+# panic; these live next to the staged payload and are readable by the app
+# after the reboot.
+set(DF_MARK_PRE  "${DF_APP_DIR}/dfi_pre")
+set(DF_MARK_FAIL "${DF_APP_DIR}/dfi_fail")
 message(STATUS "dfroot: payload bootstrap = ${DF_BOOTSTRAP_PATH}")
 
 configure_file(

@@ -20,5 +20,7 @@
 #define DF_APP_DIR        "@DF_APP_DIR@"
 #define DF_BOOTSTRAP_PATH "@DF_BOOTSTRAP_PATH@"
 #define DF_KSUD_PATH      "@DF_KSUD_PATH@"
+#define DF_MARK_PRE       "@DF_MARK_PRE@"
+#define DF_MARK_FAIL      "@DF_MARK_FAIL@"
 
 #endif
