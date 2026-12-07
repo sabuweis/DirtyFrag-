@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Adb
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeveloperMode
@@ -144,6 +145,7 @@ fun SettingPagerMaterial(
                 vrDisarm = false,
                 vrAuto = true,
                 autorunEnabled = false,
+                useBuiltinPayload = true,
             )
         )
     }
@@ -155,9 +157,13 @@ fun SettingPagerMaterial(
             SuManagerScanner.restore(suManagerContext)?.packageName
         }
     }
-    LaunchedEffect(suManagerPkg) {
+    LaunchedEffect(suManagerPkg, dfSettings.useBuiltinPayload) {
         suManagerSubtitle = withContext(Dispatchers.IO) {
-            SuManagerScanner.displayName(suManagerContext, suManagerPkg)
+            if (dfSettings.useBuiltinPayload) {
+                "当前使用内置载荷，无需外部管理器"
+            } else {
+                SuManagerScanner.displayName(suManagerContext, suManagerPkg)
+            }
         }
     }
     SuManagerPickerSheet(
@@ -167,6 +173,14 @@ fun SettingPagerMaterial(
         onSelect = { pkg ->
             SuManagerScanner.save(suManagerContext, pkg)
             suManagerPkg = pkg
+            // Picking our own entry (or clearing) means "run on the bundle",
+            // so keep the engine switch in sync instead of leaving it on
+            // "external" with a self pointer, which no longer means anything.
+            val builtin = pkg == null || pkg == suManagerContext.packageName
+            if (builtin != dfSettings.useBuiltinPayload) {
+                dfSettings = dfSettings.copy(useBuiltinPayload = builtin)
+                DirtyFragSettings.setUseBuiltinPayload(suManagerContext, builtin)
+            }
             showSuManagerPicker = false
         },
     )
@@ -291,6 +305,22 @@ fun SettingPagerMaterial(
             SegmentedColumn(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                 content = buildList {
+                    add {
+                        SegmentedSwitchItem(
+                            icon = Icons.Filled.Build,
+                            title = "使用内置载荷",
+                            summary = if (dfSettings.useBuiltinPayload) {
+                                "本应用自带 SukiSU Nova 载荷，无需安装任何外部 SU 管理器"
+                            } else {
+                                "使用下方所选外部管理器的载荷（KernelSU 或其它分支）"
+                            },
+                            checked = dfSettings.useBuiltinPayload,
+                            onCheckedChange = { on ->
+                                dfSettings = dfSettings.copy(useBuiltinPayload = on)
+                                DirtyFragSettings.setUseBuiltinPayload(suManagerContext, on)
+                            }
+                        )
+                    }
                     add {
                         SegmentedListItem(
                             onClick = { showSuManagerPicker = true },

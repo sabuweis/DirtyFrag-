@@ -105,7 +105,9 @@ fun SuManagerPickerSheet(
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(
-                        text = "提权会从这个管理器里取 libksud.so 并执行 ksud late-load。",
+                        text = "提权相当于从所选管理器取 libksud.so 并执行 ksud late-load。\n" +
+                            "KernelSU 与 SukiSU 等分支的载荷格式不同，但它们都靠 ksud 驱动，" +
+                            "所以选哪一个就用哪一个的载荷。选择“本应用内置”则使用随 APK 打包的 SukiSU Nova 载荷。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -115,7 +117,7 @@ fun SuManagerPickerSheet(
             item {
                 SuManagerRow(
                     title = "不指定",
-                    subtitle = "清除选择；此状态下无法提权",
+                    subtitle = "清除选择；内置载荷模式下不影响提权",
                     icon = null,
                     selected = selected == null,
                     muted = true,

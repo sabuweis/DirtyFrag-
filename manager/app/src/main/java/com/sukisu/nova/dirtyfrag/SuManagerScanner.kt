@@ -86,8 +86,29 @@ object SuManagerScanner {
         .thenByDescending { it.hasKsud }
         .thenBy { it.label.lowercase() }
 
+    /**
+     * The payload this APK ships itself.
+     *
+     * [scan] deliberately drops our own package because the original design
+     * assumed the daemon always came from a separately installed manager. But
+     * SukiSU Nova's `libksud.so` lives in *our* `nativeLibraryDir`, and that is
+     * exactly what lets the "not installed" card work with no external SU app
+     * present. So we have to surface ourselves as a first-class candidate.
+     */
+    fun selfCandidate(context: Context): Candidate {
+        val ai = context.applicationInfo
+        val hasKsud = findDaemonBinary(ai.nativeLibraryDir) != null
+        return Candidate(
+            packageName = context.packageName,
+            label = "本应用内置（SukiSU Nova）",
+            hasKsud = hasKsud,
+            builtin = true,
+        )
+    }
+
     fun scan(context: Context): List<Candidate> =
-        scan(context.packageManager, context.packageName)
+        (listOf(selfCandidate(context)) + scan(context.packageManager, context.packageName))
+            .sortedWith(sortComparator())
 
     private fun deContext(context: Context): Context =
         context.applicationContext.createDeviceProtectedStorageContext()
@@ -111,8 +132,14 @@ object SuManagerScanner {
     }
 
     /**
-     * Restores the stored choice only if that app is still installed, still user
-     * installed, and still ships libksud.so; otherwise the stale key is dropped.
+     * Restores the stored external choice only if that app is still installed,
+     * still user installed, and still ships libksud.so; otherwise the stale key
+     * is dropped so the picker can ask again.
+     *
+     * Note: this deliberately does *not* fall back to our own bundle. Whether we
+     * run on the built-in payload or on an external manager is decided by
+     * [DirtyFragSettings.USE_BUILTIN_PAYLOAD], not by whether this lookup finds
+     * something - otherwise switching to "external" could never stick.
      */
     fun restore(context: Context): Candidate? {
         val stored = saved(context) ?: return null
@@ -123,7 +150,7 @@ object SuManagerScanner {
 
     /** Label for the settings row subtitle. */
     fun displayName(context: Context, packageName: String?): String {
-        if (packageName == null) return "未选择 - 提权前必须选择一个"
+        if (packageName == null) return "未选择 - 将使用本应用内置载荷"
         val candidate = scan(context).firstOrNull { it.packageName == packageName }
         if (candidate == null) return "$packageName（已卸载）"
         if (!candidate.hasKsud) return "${candidate.label}（缺少 libksud.so）"

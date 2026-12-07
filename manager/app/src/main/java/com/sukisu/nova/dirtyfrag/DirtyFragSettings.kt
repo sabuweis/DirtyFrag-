@@ -28,6 +28,16 @@ object DirtyFragSettings {
     const val PREF_NAME = "dfroot"
 
     const val SU_MANAGER = "su_manager"
+
+    /**
+     * true = run on the payload this APK ships (SukiSU Nova's libksud.so in our
+     * own nativeLibraryDir); false = run on an externally installed manager's.
+     *
+     * Explicit switch rather than "su_manager empty means self", because the
+     * latter cannot express "external but not chosen yet" - clearing the key
+     * would silently mean "use self" again.
+     */
+    const val USE_BUILTIN_PAYLOAD = "use_builtin_payload"
     const val AUTO_SOFT_REBOOT = "auto_soft_reboot"
     const val SOFT_REBOOT = "soft_reboot"
     const val DISABLE_MODULES = "disable_modules"
@@ -43,6 +53,7 @@ object DirtyFragSettings {
         val vrDisarm: Boolean,
         val vrAuto: Boolean,
         val autorunEnabled: Boolean,
+        val useBuiltinPayload: Boolean,
     )
 
     private fun deContext(context: Context): Context =
@@ -63,7 +74,12 @@ object DirtyFragSettings {
             vrDisarm = sp.getBoolean(VR_DISARM, false),
             vrAuto = sp.getBoolean(VR_AUTO, true),
             autorunEnabled = isAutorunEnabled(context),
+            useBuiltinPayload = sp.getBoolean(USE_BUILTIN_PAYLOAD, true),
         )
+    }
+
+    fun setUseBuiltinPayload(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(USE_BUILTIN_PAYLOAD, enabled).apply()
     }
 
     fun setAutoSoftReboot(context: Context, enabled: Boolean) {
