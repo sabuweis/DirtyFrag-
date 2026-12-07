@@ -37,7 +37,14 @@ struct PatchRestore {
     uint8_t     tramp_orig[16];
     uint64_t    shell_off;
     uint32_t    shell_padded;
-    char        shell_orig[1024];
+    /* Restore buffer for the bytes we overwrite at shell_off.
+     *
+     * This used to be 1024, which capped the shellcode at 1008 padded bytes.
+     * The observation markers in libcxx.S push it to 1232, so the buffer is
+     * sized to match. Growing it is safe: it is only ever used to save and
+     * restore the same region, and the real limit is the .so's mappable tail,
+     * not this array. */
+    char        shell_orig[2048];
     int         valid;
 };
 
