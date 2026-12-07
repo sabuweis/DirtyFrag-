@@ -1,3 +1,7 @@
+#ifndef DF_MANAGER_PACKAGE
+#define DF_MANAGER_PACKAGE "com.li.CoreSU"
+#endif
+
     .arch armv8-a
 
     .include "include.inc"
@@ -28,11 +32,15 @@ ko_target:
 libcxx_ko_target_off:
     .int ko_target - libcxx_data
 bootstrap_path:
-    .asciz "/data/user_de/0/com.li.CoreSU/bootstrap"
+    .asciz "/data/user_de/0/" DF_MANAGER_PACKAGE "/bootstrap"
 execve_err:
     .asciz "/dev/dfme3"
 wait_done_mark:
     .asciz "/dev/dfmw2"
+insmod_pre_mark:
+    .asciz "/data/local/tmp/dfi_pre"
+insmod_fail_mark:
+    .asciz "/data/local/tmp/dfi_fail"
 before_exec_mark:
     .asciz "/dev/dfmw3"
 
@@ -118,6 +126,11 @@ libcxx_start:
     mov     x2, selinux_ctx_end - selinux_ctx
     mov     x8, #SYS_write
     svc     0
+
+    // Reached only after attr/exec was written. If insmod itself takes the
+    // kernel down, this marker survives on real storage and tells us next boot
+    // that the clone+attr stages were fine.
+    debug   insmod_pre_mark
 
     // execve("/vendor/bin/insmod", [exe_path, ko_target, NULL], NULL)
     adr     x1, exe_path

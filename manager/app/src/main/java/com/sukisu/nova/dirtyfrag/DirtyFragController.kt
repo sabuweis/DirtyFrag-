@@ -148,6 +148,30 @@ object DirtyFragController {
                 hardWrite(logFile, banner, append = false)
                 hardWrite(mirrorFile, banner, append = false)
                 hardWrite(debugFile, banner, append = false)
+
+                // The shellcode records progress under /data/local/tmp because
+                // /dev is tmpfs: a kernel panic wipes every /dev/df* marker
+                // before this process can read it. These files outlive the
+                // reboot, so a post-crash run can still say how far it got.
+                runCatching {
+                    val survivors = listOf(
+                        "/data/local/tmp/dfi_pre" to "insmod: reached execve (clone+attr/exec ok)",
+                        "/data/local/tmp/dfi_fail" to "insmod: ERROR - execve failed",
+                    )
+                    for ((path, desc) in survivors) {
+                        val f = File(path)
+                        if (f.exists()) {
+                            val raw = runCatching { f.readBytes() }.getOrNull()
+                            val errnoTxt = if (raw != null && raw.size >= 8) {
+                                var v = 0L
+                                for (i in 0 until 8) v = v or ((raw[i].toLong() and 0xFF) shl (8 * i))
+                                " errno=" + (-v)
+                            } else ""
+                            reporter.report("prev: " + desc + errnoTxt + "\n")
+                            f.delete()
+                        }
+                    }
+                }
             }
 
             val reporter = IReporter { msg ->

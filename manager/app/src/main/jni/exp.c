@@ -19,6 +19,10 @@
 #include <signal.h>
 #include "aes256.h"
 
+#ifndef DF_MANAGER_PACKAGE
+#define DF_MANAGER_PACKAGE "com.li.CoreSU"
+#endif
+
 static const char kCrashDump[] = "/apex/com.android.runtime/bin/crash_dump64";
 static char    *libcxx_ko_target;
 
@@ -647,12 +651,12 @@ static int exploit(void) {
         // supposed to give /data/user_de/0, but if the app never declared
         // directBootAware the files may land under /data/user/0 instead.
         static const char *const staged[] = {
-            "/data/user_de/0/com.li.CoreSU",
-            "/data/user_de/0/com.li.CoreSU/bootstrap",
-            "/data/user_de/0/com.li.CoreSU/ksud",
-            "/data/user/0/com.li.CoreSU",
-            "/data/user/0/com.li.CoreSU/bootstrap",
-            "/data/user/0/com.li.CoreSU/ksud",
+            "/data/user_de/0/" DF_MANAGER_PACKAGE,
+            "/data/user_de/0/" DF_MANAGER_PACKAGE "/bootstrap",
+            "/data/user_de/0/" DF_MANAGER_PACKAGE "/ksud",
+            "/data/user/0/"    DF_MANAGER_PACKAGE,
+            "/data/user/0/"    DF_MANAGER_PACKAGE "/bootstrap",
+            "/data/user/0/"    DF_MANAGER_PACKAGE "/ksud",
         };
         for (size_t i = 0; i < sizeof(staged) / sizeof(staged[0]); i++) {
             struct stat st;

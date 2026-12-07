@@ -9,7 +9,15 @@ enable_language(ASM)
 
 set(JNI_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -I${JNI_DIR}")
+# The package name is injected by app/build.gradle.kts from applicationId.
+# Both the C sources and libcxx.S bake it into an absolute path, so a missing
+# value would silently point the shellcode at the wrong app.
+if(NOT DEFINED DF_MANAGER_PACKAGE OR "${DF_MANAGER_PACKAGE}" STREQUAL "")
+    set(DF_MANAGER_PACKAGE "com.li.CoreSU")
+endif()
+message(STATUS "dfroot: payload package = ${DF_MANAGER_PACKAGE}")
+
+set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -I${JNI_DIR} -DDF_MANAGER_PACKAGE=\"${DF_MANAGER_PACKAGE}\"")
 set(CMAKE_C_FLAGS   "${CMAKE_C_FLAGS}-I${JNI_DIR} -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -Wall -Wextra -fno-stack-protector -fomit-frame-pointer")
 
 set(SPLICEHELPER "${JNI_DIR}/splicehelper")
@@ -111,11 +119,15 @@ set_target_properties(dfroot PROPERTIES
 set_source_files_properties(exp.c PROPERTIES
     OBJECT_DEPENDS "${KO_FILES};${SPLICEHELPER};${_dfroot_stamps}")
 
+target_compile_definitions(dfroot PRIVATE
+    DF_MANAGER_PACKAGE="${DF_MANAGER_PACKAGE}")
 target_compile_options(dfroot PRIVATE -std=gnu11)
 target_link_libraries(dfroot log)
 target_link_options(dfroot PRIVATE -Wl,-z,max-page-size=16384)
 
 add_executable(bootstrap bootstrap.c)
+target_compile_definitions(bootstrap PRIVATE
+    DF_MANAGER_PACKAGE="${DF_MANAGER_PACKAGE}")
 target_compile_options(bootstrap PRIVATE -std=gnu11)
 set_target_properties(bootstrap PROPERTIES
     PREFIX "lib"

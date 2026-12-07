@@ -10,9 +10,13 @@
 #include <unistd.h>
 
 #define BLKROSET   0x125d
-#define KSUD_STAGE "/data/user_de/0/com.li.CoreSU/ksud"
+#ifndef DF_MANAGER_PACKAGE
+#define DF_MANAGER_PACKAGE "com.li.CoreSU"
+#endif
+
+#define KSUD_STAGE "/data/user_de/0/" DF_MANAGER_PACKAGE "/ksud"
 #define KSUD       "/data/adb/ksud"
-#define PREFS_PATH "/data/user_de/0/com.li.CoreSU/shared_prefs/dfroot.xml"
+#define PREFS_PATH "/data/user_de/0/" DF_MANAGER_PACKAGE "/shared_prefs/dfroot.xml"
 #define MODULES_DIR "/data/adb/modules"
 
 static int pref_true(const char *buf, const char *key)

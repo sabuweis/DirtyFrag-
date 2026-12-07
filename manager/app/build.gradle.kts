@@ -311,6 +311,11 @@ android {
 
         externalNativeBuild {
             cmake {
+                // The payload execve()s an absolute path under the app's
+                // device-protected dir. That path is built from the package
+                // name, so the real applicationId has to reach the native
+                // sources or every rename silently breaks the chain.
+                arguments += "-DDF_MANAGER_PACKAGE=${managerPackageName}"
                 arguments += "-DANDROID_STL=none"
                 cFlags += baseCFlags + "-std=c2x"
                 cppFlags += baseCppFlags + "-std=c++2b"
