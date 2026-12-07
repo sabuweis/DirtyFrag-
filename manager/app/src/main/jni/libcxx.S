@@ -31,16 +31,6 @@ libcxx_ko_target_off:
     .int ko_target - libcxx_data
 bootstrap_path:
     .asciz DF_BOOTSTRAP_PATH
-execve_err:
-    .asciz "/dev/dfme3"
-wait_done_mark:
-    .asciz "/dev/dfmw2"
-insmod_pre_mark:
-    .asciz DF_MARK_PRE
-insmod_fail_mark:
-    .asciz DF_MARK_FAIL
-before_exec_mark:
-    .asciz "/dev/dfmw3"
 
     .align 4
 
@@ -125,11 +115,6 @@ libcxx_start:
     mov     x8, #SYS_write
     svc     0
 
-    // Reached only after attr/exec was written. If insmod itself takes the
-    // kernel down, this marker survives on real storage and tells us next boot
-    // that the clone+attr stages were fine.
-    debug   insmod_pre_mark
-
     // execve("/vendor/bin/insmod", [exe_path, ko_target, NULL], NULL)
     adr     x1, exe_path
     str     x1, [sp]
@@ -140,7 +125,6 @@ libcxx_start:
     mov     x1, sp
     mov     x2, xzr
     mov     x8, #SYS_execve
-    debug   before_exec_mark
     svc     0
 
     b       myexit
@@ -153,11 +137,6 @@ worker_wait:
     mov     x8, #SYS_wait4
     svc     0
 
-    // wait4 returned: insmod has exited, so the LKM is loaded and SELinux is
-    // off. Recording this separates "stuck waiting for insmod" from "execve
-    // failed" - without it both look identical from the outside.
-    debug   wait_done_mark
-
     // execve bootstrap in init context
     adr     x0, bootstrap_path
     str     x0, [sp]
@@ -166,11 +145,6 @@ worker_wait:
     mov     x2, xzr
     mov     x8, #SYS_execve
     svc     0
-
-    // execve failed (success never returns). x0 holds -errno; record it so the
-    // loader can tell a missing binary from a denied one. The grandchild's
-    // b myexit path skips this, so /dev/dfme3 is worker-only.
-    debug   execve_err
 
 myexit:
     mov     x0, #1

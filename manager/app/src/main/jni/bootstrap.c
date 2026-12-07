@@ -1,6 +1,5 @@
 #include <dirent.h>
 #include <fcntl.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +11,7 @@
 #define BLKROSET   0x125d
 #include "dfroot_config.h"
 
-#define KSUD_STAGE "/data/user_de/0/" DF_MANAGER_PACKAGE "/ksud"
+#define KSUD_STAGE DF_KSUD_PATH
 #define KSUD       "/data/adb/ksud"
 #define PREFS_PATH "/data/user_de/0/" DF_MANAGER_PACKAGE "/shared_prefs/dfroot.xml"
 #define MODULES_DIR "/data/adb/modules"
@@ -198,97 +197,41 @@ static int disable_modules(void)
 
 int main(void)
 {
-    /* stdout is a pipe (the app reads it line by line), so the default
-     * fully-buffered mode would drop every message that matters the moment the
-     * process is killed. Unbuffer it, and ignore SIGPIPE: a closed pipe means
-     * the parent is already gone, and dying on the first write would hide the
-     * real failure instead of reporting it. */
-    setvbuf(stdout, NULL, _IONBF, 0);
-    signal(SIGPIPE, SIG_IGN);
-
-    printf("bootstrap: entered main\n");
     touch("/dev/dfm1");
-
     char su_manager[256];
     int soft_reboot, disable_mods;
-    printf("bootstrap: loading app preferences file\n");
     if (read_prefs(su_manager, sizeof(su_manager), &soft_reboot, &disable_mods) != 0) {
-        printf("bootstrap: ERROR - reading prefs failed\n");
         touch("/dev/dfme0");
         return 1;
     }
-    printf("bootstrap: prefs ok manager=%s soft_reboot=%d disable_mods=%d\n",
-           su_manager, soft_reboot, disable_mods);
+
     touch("/dev/dfm2");
-
-    printf("bootstrap: cloning zygote env\n");
     if (adopt_zygote_env())
-        printf("bootstrap: WARNING - clone zygote env failed\n");
-    touch("/dev/dfm3");
+        touch("/dev/dfmw0");
 
-    printf("bootstrap: setting partitions ro\n");
+    touch("/dev/dfm3");
     if (set_partitions_ro())
-        printf("bootstrap: WARNING - set partitions ro failed\n");
+        touch("/dev/dfmw1");
 
     if (disable_mods) {
-        printf("bootstrap: disabling ksu modules\n");
         touch("/dev/dfm4");
         if (disable_modules()) {
-            printf("bootstrap: ERROR - disable modules failed\n");
             touch("/dev/dfme1");
             return 1;
         }
     }
+
     touch("/dev/dfm5");
-
-    // ksu only allows init to switch to ksud context and we are in kernel
-    // context now; once ksu starts selinux is enforcing, but here it is still
-    // permissive, so switch our context while we still can.
-    printf("bootstrap: forking for context switch\n");
-    pid_t pid = fork();
-    if (pid < 0) {
-        printf("bootstrap: ERROR - fork failed\n");
-        return 1;
-    }
-    if (pid == 0) {
-        int ctxfd = open("/proc/self/attr/current", O_WRONLY);
-        if (ctxfd >= 0) {
-            const char *ctx = "u:r:init:s0";
-            ssize_t w = write(ctxfd, ctx, strlen(ctx));
-            close(ctxfd);
-            printf("bootstrap: attr/current write=%zd\n", w);
-        } else {
-            printf("bootstrap: WARNING - cannot open attr/current\n");
+    if (run_ctx(NULL, (char *[]){ KSUD_STAGE, "late-load", "--package-name", su_manager, NULL }) == 0) {
+        touch("/dev/dfm6");
+        if (soft_reboot) {
+            while (late_load_running()) sleep(1);
+            run_ctx("u:r:ksu:s0", (char *[]){ KSUD, "soft-reboot", NULL });
         }
-        printf("bootstrap: exec %s late-load --package-name %s\n",
-               KSUD_STAGE, su_manager);
-        int rc = run_ctx(NULL, (char *[]){ KSUD_STAGE, "late-load", "--package-name", su_manager, NULL });
-        printf("bootstrap: ksud returned %d\n", rc);
-        if (rc == 0) {
-            printf("bootstrap: SUCCESS - ksud late-load ok\n");
-            touch("/dev/dfm6");
-            if (soft_reboot) {
-                printf("bootstrap: waiting for late-load to finish\n");
-                while (late_load_running()) sleep(1);
-                printf("bootstrap: issuing soft-reboot\n");
-                run_ctx("u:r:ksu:s0", (char *[]){ KSUD, "soft-reboot", NULL });
-            }
-        } else {
-            printf("bootstrap: ERROR - ksud nonzero exit %d\n", rc);
-            touch("/dev/dfme2");
-        }
-        printf("bootstrap: child exiting\n");
-        _exit(0);
+    } else {
+        touch("/dev/dfme2");
     }
-    int status;
-    waitpid(pid, &status, 0);
-    printf("bootstrap: child done status=%d\n", status);
 
-    // Deliberately kept, unlike upstream 1.16: the modules we ship are the 1.11
-    // builds, which do not unregister themselves. Dropping this would leave
-    // dfroot resident in the kernel with no way to remove it short of a reboot.
-    printf("bootstrap: unloading dfroot\n");
     run_ctx(NULL, (char *[]){ "/system/bin/rmmod", "dfroot", NULL });
-    printf("bootstrap: done\n");
     return 0;
 }
