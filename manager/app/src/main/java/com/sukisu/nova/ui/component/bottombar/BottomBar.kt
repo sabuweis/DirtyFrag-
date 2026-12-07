@@ -1,0 +1,149 @@
+package com.sukisu.nova.ui.component.bottombar
+
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sukisu.nova.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import com.sukisu.nova.ui.LocalUiMode
+import com.sukisu.nova.ui.UiMode
+import com.sukisu.nova.ui.util.shouldShowSplitPane
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.utils.springAnimateToPage
+
+class MainPagerState(
+    val pagerState: PagerState,
+    private val coroutineScope: CoroutineScope,
+    private val animatePageChanges: Boolean,
+) {
+    var selectedPage by mutableIntStateOf(pagerState.currentPage)
+        private set
+
+    var isNavigating by mutableStateOf(false)
+        private set
+
+    private var navJob: Job? = null
+
+    fun animateToPage(targetIndex: Int) {
+        if (targetIndex == selectedPage) return
+
+        navJob?.cancel()
+
+        selectedPage = targetIndex
+        isNavigating = true
+
+        navJob = coroutineScope.launch {
+            val myJob = coroutineContext.job
+            try {
+                if (animatePageChanges) {
+                    pagerState.springAnimateToPage(targetIndex)
+                } else {
+                    pagerState.scrollToPage(targetIndex)
+                }
+            } finally {
+                if (navJob == myJob) {
+                    isNavigating = false
+                    if (pagerState.currentPage != targetIndex) {
+                        selectedPage = pagerState.currentPage
+                    }
+                }
+            }
+        }
+    }
+
+    fun syncPage() {
+        if (!isNavigating && selectedPage != pagerState.currentPage) {
+            selectedPage = pagerState.currentPage
+        }
+    }
+}
+
+@Composable
+fun rememberMainPagerState(
+    pagerState: PagerState,
+    coroutineScope: CoroutineScope = rememberCoroutineScope(),
+    animatePageChanges: Boolean = true,
+): MainPagerState {
+    return remember(pagerState, coroutineScope, animatePageChanges) {
+        MainPagerState(pagerState, coroutineScope, animatePageChanges)
+    }
+}
+
+@Immutable
+data class NavigationBadgeState(
+    val superuserCount: Int = 0,
+    val moduleEnabledCount: Int = 0,
+    val moduleUpdatableCount: Int = 0,
+)
+
+internal enum class BadgeTone { Alert, Accent }
+
+@Immutable
+internal data class NavBadge(val count: Int, val tone: BadgeTone)
+
+/**
+ * The tabs the shell actually shows, in pager order. A tab's position in this
+ * list is its page index, so this must stay in step with
+ * MainPagerConfig.PAGE_COUNT and the when(page) branches in MainActivity.
+ *
+ * BottomBarDestination still carries the superuser and module members: the AI
+ * feature catalogue and the appearance preview reference them by name. They are
+ * simply not navigable any more.
+ */
+internal val PAGE_DESTINATIONS: List<BottomBarDestination> = listOf(
+    BottomBarDestination.Home,
+    BottomBarDestination.Setting,
+)
+
+// Neither surviving tab carries a badge. The old ordinal branches had to go:
+// index 1 is Settings now, and would otherwise report the superuser count.
+@Suppress("UNUSED_PARAMETER")
+internal fun badgeFor(index: Int, state: NavigationBadgeState): NavBadge? = null
+
+@Composable
+fun useNavigationRail(enableFloatingBottomBar: Boolean): Boolean {
+    return shouldShowSplitPane() && !(LocalUiMode.current == UiMode.Miuix && enableFloatingBottomBar)
+}
+
+@Composable
+internal fun rememberBottomBarIconPaths(): Map<String, String> {
+    val state by viewModel<SettingsViewModel>().uiState.collectAsStateWithLifecycle()
+    return state.bottomBarIcons
+}
+
+@Composable
+fun BottomBar(
+    blurBackdrop: LayerBackdrop?,
+    backdrop: Backdrop,
+    navigationBadge: NavigationBadgeState,
+    modifier: Modifier = Modifier,
+) {
+    when (LocalUiMode.current) {
+        UiMode.Miuix -> BottomBarMiuix(blurBackdrop, backdrop, navigationBadge, modifier)
+        UiMode.Material -> BottomBarMaterial(backdrop, navigationBadge, modifier)
+    }
+}
+
+@Composable
+fun SideRail(
+    navigationBadge: NavigationBadgeState,
+    modifier: Modifier = Modifier,
+) {
+    when (LocalUiMode.current) {
+        UiMode.Miuix -> NavigationRailMiuix(navigationBadge, modifier)
+        UiMode.Material -> NavigationRailMaterial(navigationBadge, modifier)
+    }
+}

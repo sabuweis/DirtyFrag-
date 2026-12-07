@@ -1,0 +1,19 @@
+.idea
+AGENTS.md
+.DS_Store
+/target
+.cargo/config.toml
+__pycache__
+/dist
+/repack-config.json
+/userspace/ksud/.lkm_image_bootstrap.o
+/.cursor
+/.claude
+/.workbuddy
+/.zcode
+/target-android-check
+/.cache
+
+# exp.c embeds this helper with .incbin splicehelper; the build writes it into
+# the source tree, so it must never be committed.
+/manager/app/src/main/jni/splicehelper
