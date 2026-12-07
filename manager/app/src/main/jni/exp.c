@@ -629,8 +629,7 @@ static int exploit(void) {
      * runs as the app uid, which owns these paths, so it exercises the same
      * DAC the worker will hit. Nothing here changes the exploit chain. */
     {
-        printf("diag: uid=%u euid=%u gid=%u
-",
+        printf("diag: uid=%u euid=%u gid=%u\n",
                (unsigned)getuid(), (unsigned)geteuid(), (unsigned)getgid());
         static const char *const roots[] = {
             "/data/user", "/data/user_de",
