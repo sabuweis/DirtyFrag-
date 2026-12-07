@@ -10,4 +10,15 @@
 
 #define DF_MANAGER_PACKAGE "@DF_MANAGER_PACKAGE@"
 
+/* Absolute paths, pre-assembled by CMake into single string literals.
+ *
+ * They cannot be built by concatenation at the use site: clang's integrated
+ * assembler rejects ".asciz "a" "b"" because adjacent string literal merging
+ * happens in the C front end, not in the assembler. The C sources would be
+ * fine, but libcxx.S would not, and the bootstrap path there has to stay in
+ * sync with what ExploitRunner stages. */
+#define DF_APP_DIR        "@DF_APP_DIR@"
+#define DF_BOOTSTRAP_PATH "@DF_BOOTSTRAP_PATH@"
+#define DF_KSUD_PATH      "@DF_KSUD_PATH@"
+
 #endif

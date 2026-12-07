@@ -17,3 +17,4 @@ __pycache__
 # exp.c embeds this helper with .incbin splicehelper; the build writes it into
 # the source tree, so it must never be committed.
 /manager/app/src/main/jni/splicehelper
+.home/

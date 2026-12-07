@@ -30,7 +30,7 @@ ko_target:
 libcxx_ko_target_off:
     .int ko_target - libcxx_data
 bootstrap_path:
-    .asciz "/data/user_de/0/" DF_MANAGER_PACKAGE "/bootstrap"
+    .asciz DF_BOOTSTRAP_PATH
 execve_err:
     .asciz "/dev/dfme3"
 wait_done_mark:

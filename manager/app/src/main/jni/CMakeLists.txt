@@ -17,6 +17,11 @@ if(NOT DEFINED DF_MANAGER_PACKAGE OR "${DF_MANAGER_PACKAGE}" STREQUAL "")
 endif()
 message(STATUS "dfroot: payload package = ${DF_MANAGER_PACKAGE}")
 
+set(DF_APP_DIR "/data/user_de/0/${DF_MANAGER_PACKAGE}")
+set(DF_BOOTSTRAP_PATH "${DF_APP_DIR}/bootstrap")
+set(DF_KSUD_PATH "${DF_APP_DIR}/ksud")
+message(STATUS "dfroot: payload bootstrap = ${DF_BOOTSTRAP_PATH}")
+
 configure_file(
     "${JNI_DIR}/dfroot_config.h.in"
     "${CMAKE_CURRENT_BINARY_DIR}/dfroot_config.h"
