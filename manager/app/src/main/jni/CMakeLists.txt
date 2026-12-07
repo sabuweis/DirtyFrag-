@@ -17,7 +17,12 @@ if(NOT DEFINED DF_MANAGER_PACKAGE OR "${DF_MANAGER_PACKAGE}" STREQUAL "")
 endif()
 message(STATUS "dfroot: payload package = ${DF_MANAGER_PACKAGE}")
 
-set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -I${JNI_DIR} -DDF_MANAGER_PACKAGE=\"${DF_MANAGER_PACKAGE}\"")
+configure_file(
+    "${JNI_DIR}/dfroot_config.h.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/dfroot_config.h"
+    @ONLY)
+
+set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -I${JNI_DIR} -I${CMAKE_CURRENT_BINARY_DIR}")
 set(CMAKE_C_FLAGS   "${CMAKE_C_FLAGS}-I${JNI_DIR} -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -Wall -Wextra -fno-stack-protector -fomit-frame-pointer")
 
 set(SPLICEHELPER "${JNI_DIR}/splicehelper")
@@ -119,15 +124,13 @@ set_target_properties(dfroot PROPERTIES
 set_source_files_properties(exp.c PROPERTIES
     OBJECT_DEPENDS "${KO_FILES};${SPLICEHELPER};${_dfroot_stamps}")
 
-target_compile_definitions(dfroot PRIVATE
-    DF_MANAGER_PACKAGE="${DF_MANAGER_PACKAGE}")
+target_include_directories(dfroot PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(dfroot PRIVATE -std=gnu11)
 target_link_libraries(dfroot log)
 target_link_options(dfroot PRIVATE -Wl,-z,max-page-size=16384)
 
 add_executable(bootstrap bootstrap.c)
-target_compile_definitions(bootstrap PRIVATE
-    DF_MANAGER_PACKAGE="${DF_MANAGER_PACKAGE}")
+target_include_directories(bootstrap PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(bootstrap PRIVATE -std=gnu11)
 set_target_properties(bootstrap PROPERTIES
     PREFIX "lib"

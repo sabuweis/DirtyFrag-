@@ -10,9 +10,7 @@
 #include <unistd.h>
 
 #define BLKROSET   0x125d
-#ifndef DF_MANAGER_PACKAGE
-#define DF_MANAGER_PACKAGE "com.li.CoreSU"
-#endif
+#include "dfroot_config.h"
 
 #define KSUD_STAGE "/data/user_de/0/" DF_MANAGER_PACKAGE "/ksud"
 #define KSUD       "/data/adb/ksud"

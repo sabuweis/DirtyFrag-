@@ -1,6 +1,4 @@
-#ifndef DF_MANAGER_PACKAGE
-#define DF_MANAGER_PACKAGE "com.li.CoreSU"
-#endif
+#include "dfroot_config.h"
 
     .arch armv8-a
 

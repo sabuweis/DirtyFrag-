@@ -19,9 +19,7 @@
 #include <signal.h>
 #include "aes256.h"
 
-#ifndef DF_MANAGER_PACKAGE
-#define DF_MANAGER_PACKAGE "com.li.CoreSU"
-#endif
+#include "dfroot_config.h"
 
 static const char kCrashDump[] = "/apex/com.android.runtime/bin/crash_dump64";
 static char    *libcxx_ko_target;
