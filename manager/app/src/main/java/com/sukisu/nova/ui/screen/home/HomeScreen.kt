@@ -53,8 +53,6 @@ import com.sukisu.nova.ui.navigation3.Route
 import com.sukisu.nova.ui.util.rootAvailable
 import com.sukisu.nova.dirtyfrag.DirtyFragController
 import com.sukisu.nova.ui.component.dialog.DirtyFragLogDialog
-import com.sukisu.nova.ui.component.dialog.LicenseActivateDialog
-import com.sukisu.nova.dirtyfrag.LicenseSession
 import com.sukisu.nova.dirtyfrag.SuManagerScanner
 import com.sukisu.nova.ui.viewmodel.HomeViewModel
 import java.io.File
@@ -121,10 +119,6 @@ fun HomePager(
 
     var pendingCiInstall by rememberSaveable { mutableStateOf(false) }
     var showExploitLog by rememberSaveable { mutableStateOf(false) }
-    var showLicenseDialog by rememberSaveable { mutableStateOf(false) }
-    // DirtyFrag verifies a stored card key against network time before trusting
-    // it; do that once when the home screen first appears.
-    LaunchedEffect(Unit) { LicenseSession.restore(context) }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             if (pendingCiInstall) viewModel.installCiUpdate() else viewModel.installReleaseUpdate()
@@ -201,11 +195,7 @@ fun HomePager(
                     )
                 }
             }
-            if (!DirtyFragController.hasLicense()) {
-                // Gate first: the payload refuses an unlicensed run on its own,
-                // so ask for the key here instead of starting a doomed attempt.
-                showLicenseDialog = true
-            } else if (SuManagerScanner.saved(context) == null) {
+            if (SuManagerScanner.saved(context) == null) {
                 // bootstrap.c aborts when su_manager is unset; send the user to
                 // the picker instead of logging a failure they cannot act on.
                 Toast.makeText(context, "请先在设置里选择 SU 管理器", Toast.LENGTH_LONG).show()
@@ -248,15 +238,6 @@ fun HomePager(
         onDismissRequest = { showExploitLog = false },
     )
 
-    LicenseActivateDialog(
-        open = showLicenseDialog,
-        onDismissRequest = { showLicenseDialog = false },
-        onActivated = {
-            showLicenseDialog = false
-            showExploitLog = true
-            DirtyFragController.run(context, scope)
-        },
-    )
 }
 
 @Composable

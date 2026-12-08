@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.Environment
 import com.li.CoreSU.ExploitRunner
 import com.li.CoreSU.IReporter
-import com.li.CoreSU.LicenseGate
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -62,9 +61,6 @@ object DirtyFragController {
     val outcome: StateFlow<RunOutcome?> = _outcome.asStateFlow()
 
     private var job: Job? = null
-
-    /** Cheap pre-check so the home button can gate before starting a run. */
-    fun hasLicense(): Boolean = LicenseGate.isGranted()
 
     fun isRunning(): Boolean = _phase.value == Phase.Running
 
