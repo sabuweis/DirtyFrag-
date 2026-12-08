@@ -198,38 +198,70 @@ jobs:
           "$SM" --install "cmake;3.31.6" \
             || echo "::warning::cmake;3.31.6 unavailable - AGP will install what it needs"
 
+      # Signing must be byte-identical across every future build: a different
+      # certificate means "App not installed" and a mandatory uninstall, which
+      # throws away the device state. The keystore is therefore PINNED in the
+      # repository as manager/key.jks.b64 - not left to a secret that may be
+      # missing, and never regenerated per run.
+      #
+      # Resolution order:
+      #   1. manager/key.jks.b64  - the pinned key, present in the tree
+      #   2. secrets.KEYSTORE     - external override, if somebody sets it
+      #   3. mint once and commit it back as (1), so this branch never runs twice
       - name: Prepare signing keystore
         run: |
           set -eux
-          if [ -n "${{ secrets.KEYSTORE }}" ]; then
-            echo "signing: using KEYSTORE secret"
-            echo "${{ secrets.KEYSTORE }}" | base64 -d > manager/key.jks
-            printf '%s\n' \
-              'KEYSTORE_FILE=key.jks' \
-              'KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}' \
-              'KEY_ALIAS=${{ secrets.KEY_ALIAS }}' \
-              'KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}' \
-              >> manager/gradle.properties
+          KS=manager/key.jks
+          PIN=manager/key.jks.b64
+          SP=coresu-keystore
+          KP=coresu-keystore
+          AL=coresu
+
+          if [ -f "$PIN" ]; then
+            echo "signing: PINNED keystore from $PIN - signature is stable"
+            base64 -d "$PIN" > "$KS"
+          elif [ -n "${{ secrets.KEYSTORE }}" ]; then
+            echo "signing: KEYSTORE secret override"
+            echo "${{ secrets.KEYSTORE }}" | base64 -d > "$KS"
+            SP="${{ secrets.KEYSTORE_PASSWORD }}"
+            KP="${{ secrets.KEY_PASSWORD }}"
+            AL="${{ secrets.KEY_ALIAS }}"
           else
-            # lsplugin-apksign reads these four properties; with no keystore at
-            # all it would emit an unsigned APK that cannot be installed. A
-            # throwaway key keeps the build usable, at the cost of a different
-            # signature each run - store a KEYSTORE secret to pin it.
-            echo "::warning::No KEYSTORE secret - generating a throwaway keystore. This APK cannot be installed over a build signed with a different key."
+            echo "signing: no pinned keystore yet - minting one and committing it back"
             keytool -genkeypair -v \
-              -keystore manager/key.jks \
+              -keystore "$KS" \
               -storetype PKCS12 \
-              -storepass coresu-keystore -keypass coresu-keystore \
-              -alias coresu -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$SP" -keypass "$KP" \
+              -alias "$AL" -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=CoreSU, OU=DF, O=DF, L=NA, ST=NA, C=CN"
-            printf '%s\n' \
-              'KEYSTORE_FILE=key.jks' \
-              'KEYSTORE_PASSWORD=coresu-keystore' \
-              'KEY_ALIAS=coresu' \
-              'KEY_PASSWORD=coresu-keystore' \
-              >> manager/gradle.properties
+            base64 -w0 "$KS" > "$PIN"
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$PIN"
+            git commit -m "ci: 固化签名 keystore，此后所有构建签名一致 [skip ci]"
+            # A push failure must not fail the build, but it does mean the next
+            # run mints a different key - surface it loudly.
+            git push origin "HEAD:${GITHUB_REF_NAME}" \
+              || echo "::warning::could not push $PIN - the next build will use a DIFFERENT signature"
           fi
-          ls -l manager/key.jks
+
+          printf '%s\n' \
+            "KEYSTORE_FILE=key.jks" \
+            "KEYSTORE_PASSWORD=$SP" \
+            "KEY_ALIAS=$AL" \
+            "KEY_PASSWORD=$KP" \
+            >> manager/gradle.properties
+
+          # Hard gate: signing a CSR proves the private key actually decrypts.
+          # Without this a wrong password only surfaces minutes later inside
+          # :app:packageRelease as an opaque KeytoolException.
+          if ! keytool -certreq -keystore "$KS" -storetype PKCS12 \
+                 -storepass "$SP" -alias "$AL" -keypass "$KP" > /dev/null; then
+            echo "::error::keystore will not unlock with the configured password"
+            exit 1
+          fi
+          echo "signing: keystore verified unlockable"
+          ls -l "$KS"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6

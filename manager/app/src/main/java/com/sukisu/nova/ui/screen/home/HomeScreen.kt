@@ -178,23 +178,6 @@ fun HomePager(
             }
         },
         onExploitClick = {
-            // DEBUG ONLY: the trace is mirrored into a scratch directory that needs
-            // all-files access. Ask once, then continue either way - the run falls
-            // back to the Android/media copy when the grant is missing.
-            // Remove with the rest of the debug logging in DirtyFragController.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                !Environment.isExternalStorageManager()
-            ) {
-                Toast.makeText(context, "请授予「所有文件访问」以记录提权日志", Toast.LENGTH_LONG).show()
-                runCatching {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                            Uri.parse("package:${context.packageName}"),
-                        )
-                    )
-                }
-            }
             if (SuManagerScanner.saved(context) == null) {
                 // bootstrap.c aborts when su_manager is unset; send the user to
                 // the picker instead of logging a failure they cannot act on.

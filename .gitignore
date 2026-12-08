@@ -17,4 +17,11 @@ __pycache__
 # exp.c embeds this helper with .incbin splicehelper; the build writes it into
 # the source tree, so it must never be committed.
 /manager/app/src/main/jni/splicehelper
+
+# 签名私钥本体永不入库。进仓库的只有固化的 base64 副本
+# manager/key.jks.b64：CI 每次解出同一份证书，签名永久一致，
+# 覆盖安装不会再出现「应用未安装」。
+/manager/key.jks
+/manager/*.jks
+/manager/*.keystore
 .home/
