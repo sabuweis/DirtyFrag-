@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/blurBackground"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:orientation="vertical"
+        android:gravity="center_horizontal">
+        <EditText
+            android:id="@+id/etCardKey"
+            android:layout_width="280dp"
+            android:layout_height="56dp"
+            android:hint="请输入卡密"
+            android:textColorHint="#FF8E8E8E"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp"
+            android:background="@drawable/bg_license_input"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:singleLine="true"
+            android:inputType="textVisiblePassword"
+            android:imeOptions="actionDone"
+            android:gravity="center"
+            android:importantForAutofill="no" />
+        <Button
+            android:id="@+id/btnConfirm"
+            android:layout_width="120dp"
+            android:layout_height="56dp"
+            android:layout_marginTop="40dp"
+            android:text="确定"
+            android:textSize="16sp"
+            android:textColor="#FFE0E0E0"
+            android:backgroundTint="#FF7A7A7A"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:stateListAnimator="@null" />
+    </LinearLayout>
+</FrameLayout>

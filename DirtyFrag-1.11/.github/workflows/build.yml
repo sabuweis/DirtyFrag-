@@ -1,0 +1,139 @@
+name: Build
+
+# The nine dfroot.ko images are checked into app/src/main/jni/ko/ and .incbin-ed
+# by exp.c, so the APK job assembles them as-is. They are the shipped binaries,
+# not build output: do not add an LKM build job here, it would overwrite them
+# with locally compiled ones (and cannot produce the vendor-stamped 5.10 image,
+# which has no source in this repo).
+#
+# Kept for `make lkms`, which regenerates the eight generic modules from
+# lkm/dfroot.c on podman (it does not touch the vendor image):
+# image: ghcr.io/ylarod/ddk-min:android12-5.10-20260828
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+# The tag push creates the GitHub Release, which needs contents: write. Without this the
+# default token is read-only and softprops/action-gh-release fails with HTTP 403.
+permissions:
+  contents: write
+
+jobs:
+  build-dfroot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify embedded kernel modules
+        run: |
+          set -euo pipefail
+          # exp.c .incbin-s every one of these at assemble time. A missing file is
+          # an assembler error, not a runtime one, so fail here with a clear name.
+          expected="
+            dfroot-android12-5.10-vivo.ko
+            dfroot-android12-5.10.ko
+            dfroot-android13-5.10.ko
+            dfroot-android13-5.15.ko
+            dfroot-android14-5.15.ko
+            dfroot-android14-6.1.ko
+            dfroot-android15-6.6.ko
+            dfroot-android16-6.12.ko
+            dfroot-android17-6.18.ko
+          "
+          for f in $expected; do
+            test -s "app/src/main/jni/ko/$f" || {
+              echo "::error::missing app/src/main/jni/ko/$f - it is .incbin-ed by exp.c and must be committed"
+              exit 1
+            }
+          done
+          ls -l app/src/main/jni/ko/
+          echo "modules: $(ls app/src/main/jni/ko/*.ko | wc -l)"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Prepare signing keystore
+        run: |
+          # app/build.gradle.kts signs both debug and release with app/keystore.jks
+          # (store/key pass + alias all hardcoded to "dirtyfrag"), so the file only has
+          # to exist. Order of preference:
+          #   1) KEYSTORE secret  -> decode it (stable signature, recommended)
+          #   2) app/keystore.jks committed in the repo -> use as-is
+          #   3) neither -> generate a throwaway one so the build never dies on signing
+          if [ -n "${{ secrets.KEYSTORE }}" ]; then
+            echo "signing: using KEYSTORE secret"
+            echo "${{ secrets.KEYSTORE }}" | base64 --decode > app/keystore.jks
+          elif [ -f app/keystore.jks ]; then
+            echo "signing: using checked-in app/keystore.jks"
+          else
+            echo "::warning::No KEYSTORE secret and no checked-in keystore. Generating a throwaway keystore: this run's APK will have a different signature than the previous one (install over an old build needs an uninstall first). Uploaded as artifact 'keystore-generated' - commit it as app/keystore.jks or store it as the KEYSTORE secret to lock the signature."
+            keytool -genkeypair -v \
+              -keystore app/keystore.jks \
+              -storetype PKCS12 -storepass dirtyfrag -keypass dirtyfrag \
+              -alias dirtyfrag -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=DirtyFrag, OU=DF, O=DF, L=NA, ST=NA, C=CN"
+            echo "SIGN_GENERATED=1" >> "$GITHUB_ENV"
+          fi
+          ls -l app/keystore.jks
+
+      - name: Upload generated keystore
+        if: env.SIGN_GENERATED == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: keystore-generated
+          path: app/keystore.jks
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build DFRoot APK
+        run: |
+          # Files committed from an Android /storage path land in git as 100644, so the
+          # wrapper arrives non-executable ("Permission denied", exit 126). Fix the bit
+          # here as well as in the index.
+          chmod +x gradlew
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            ./gradlew :app:assembleDebug
+          else
+            ./gradlew :app:assembleRelease
+          fi
+
+      - name: Stage release asset
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          # app/build.gradle.kts always writes app/build/outputs/apk/release/dirtyfrag.apk,
+          # so the versioned asset name comes from the tag (v1.11 -> DirtyFrag-v1.11.apk).
+          cp app/build/outputs/apk/release/dirtyfrag.apk "DirtyFrag-${GITHUB_REF_NAME}.apk"
+          ls -l DirtyFrag-*.apk
+
+      - name: Upload DFRoot APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: DFRoot
+          # push 构建只产出 release APK、PR 构建只产出 debug APK，缺的那个不能让这里报错
+          if-no-files-found: warn
+          path: |
+            app/build/outputs/apk/release/dirtyfrag.apk
+            app/build/outputs/apk/debug/dirtyfrag.apk
+
+      - name: Build release notes from CHANGELOG
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          # Take just the section for this tag: v1.11 -> the "## 1.11" block.
+          VER="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VER" '/^## /{p = ($0 == "## " ver); next} p' CHANGELOG.md > RELEASE_NOTES.md
+          wc -l RELEASE_NOTES.md
+          test -s RELEASE_NOTES.md || echo "::warning::CHANGELOG.md has no bare '## $VER' heading - the release body will be empty"
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: DirtyFrag-*.apk
+          body_path: RELEASE_NOTES.md

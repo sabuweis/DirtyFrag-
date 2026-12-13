@@ -1,0 +1,6 @@
+# The kernel modules and the compiled helper are binaries: they are .incbin-ed
+# verbatim into libdfroot.so, so any end-of-line conversion or diff driver would
+# corrupt them (the module's ELF header and vermagic must stay byte-exact).
+app/src/main/jni/ko/*.ko -text -diff
+*.ko -text -diff
+*.jks -text -diff
