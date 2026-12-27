@@ -1,4 +1,4 @@
-package df.root;
+package com.li.df;
 
 import android.content.Context;
 import android.content.ComponentName;
@@ -24,11 +24,10 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
-import androidx.core.content.res.ResourcesCompat;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import df.root.databinding.ActivityMainBinding;
+import com.li.df.databinding.ActivityMainBinding;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -50,7 +49,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     private boolean running;
     private boolean runArmed;
     private boolean advancedLog;
-    private boolean expertMode;
     private String exploitPhase = "";
     private int cleanupSteps;
     private float seg1;
@@ -62,15 +60,10 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     private static final float KSU_CIRCLE_DP = 54f;
     private static final float KSU_GAP_DP = 12f;
     private android.animation.ValueAnimator ksuMorph;
-    private VersionPillSpan pillSpan;
-    private TextView titleView;
-    private boolean updateAvailable;
     private boolean moduleRefresh;
-    /** Guards the vr listeners while their controls are being populated. */
-    private boolean vrRefresh;
 
     /** Device-protected storage context: bootstrap.c reads its prefs from
-     *  /data/user_de/0/df.root/, so every pref the exploit depends on must live
+     *  /data/user_de/0/com.li.df/, so every pref the exploit depends on must live
      *  there, not in credential-protected storage. */
     private Context mDeCtx;
     /** Package name of the SU manager whose libksud.so gets staged, or null. */
@@ -80,6 +73,34 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     private boolean failedRun;
     /** Raw "***FAILED***: ..." text from the exploit, used for the failure log. */
     private String lastFailReason;
+
+    // ---- Movable card stack (VIS1 - VIS5) -----------------------------------
+
+    /** The card keys as they are written to dfroot_ui, in the shipped order.
+     *  "sumanager" is first and is the one card that can never be hidden. */
+    private static final String[] CARD_KEYS = {"sumanager", "autorun", "modules", "log"};
+    /** Hide button per card, index-parallel to CARD_KEYS. They live in the root
+     *  layout, not inside the cards: MaterialCardView clips its children to the
+     *  rounded outline, and the badge has to straddle the card's top-left edge. */
+    private final android.widget.ImageButton[] hideButtons =
+            new android.widget.ImageButton[CARD_KEYS.length];
+    /** Cards the user hid; kept in sync with the prefs so a restart is faithful. */
+    private final List<String> hiddenCards = new ArrayList<>();
+    /** True while a drag has the scrollable log blacked out (VIS2.1). */
+    private boolean logHiddenForDrag;
+    /** True while the log is allowed on screen at all: the advanced-log switch
+     *  is on, there is a run to show and the advanced-log card is not collapsed.
+     *  Composed with {@link #logHiddenForDrag} into one fade (VIS2.1/VIS4). */
+    private boolean logAllowed;
+    /** How long the log and its gradient take to ease in or away. */
+    private static final long LOG_FADE_MS = 180L;
+    /** Hide button geometry: a 30dp badge sitting on the card's top edge. */
+    private static final float HIDE_BTN_DP = 30f;
+    /** Invisible full-screen sheet that turns the next tap into "accept this
+     *  layout" while a card is still outlined. It has to be a real view: the
+     *  log scroll and the pills eat their own touches, so a listener on the
+     *  root layout would never hear the tap. */
+    private View acceptOverlay;
 
     @Override
     public void report(String msg) {
@@ -109,43 +130,10 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 // Strip hex file offsets: ".../libc.so+0x6e8b0" -> ".../libc.so"
                 t = t.replaceAll("\\+0x[0-9a-fA-F]+$", "");
                 t = stripHeader(t);
-                appendLog(zhVr(t));
+                appendLog(t);
             }
             binding.outputScroll.post(() -> binding.outputScroll.fullScroll(View.FOCUS_DOWN));
         });
-    }
-
-    /** Raw native vr lines -> Chinese. Everything else passes through: the
-     *  rest of the log is still the vanilla English DFRoot text. */
-    private static String zhVr(String t) {
-        switch (t) {
-            case "vr: sys_exit probe disarmed (funcs = NULL)":
-                return "✓ vr 探针已拆除（funcs = NULL）";
-            case "vr: auto-resolve ok":
-                return "✓ vr 偏移已自动解析（内核 BTF）";
-            case "vr funcs offset: auto-resolve (kernel BTF)":
-                return "vr 偏移：自动解析（内核 BTF）";
-        }
-        if (t.startsWith("vr funcs offset: "))
-            return "vr 偏移：" + t.substring("vr funcs offset: ".length());
-        if (t.startsWith("vr: cfg patched (auto-resolve)"))
-            return "✓ vr 配置已写入（自动解析模式）";
-        if (t.startsWith("vr: cfg patched (funcs offset provided)"))
-            return "✓ vr 配置已写入（手动偏移）";
-        if (t.startsWith("vr: WARNING - ko has no vr config slot"))
-            return "⚠ 模块内无 vr 配置槽，vr 拆除已跳过（需重编 ko）";
-        return t;
-    }
-
-    /** Raw "ERROR - <reason>" text -> Chinese one-line cause. Non-vr reasons
-     *  stay in their original English wording. */
-    private static String zhFailReason(String raw) {
-        String r = raw == null ? "" : raw.trim();
-        if (r.contains("disarm failed") || r.contains("auto-resolve failed"))
-            return "vr 探针拆除失败（自动解析未成功或偏移不匹配），已中止提权";
-        if (r.contains("root chain aborted"))
-            return "vr 探针拆除失败，提权链已中止（探针仍生效）";
-        return r;
     }
 
     private void appendLog(String line) {
@@ -217,13 +205,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         if (t.startsWith("kernel module: launching bootstrap")) {
             setSeg2(0.14f, "Verification", 0xFFFFFFFF);
         }
-        // W1c runs between the module load and the bootstrap handoff: the
-        // probe is disarmed (or auto-resolved) before anything fresh-root is
-        // spawned, so it belongs on the verification bar right after dfm0.
-        if (t.startsWith("vr: sys_exit probe disarmed")
-                || t.startsWith("vr: auto-resolve ok")) {
-            setSeg2(0.20f, "Verification", 0xFFFFFFFF);
-        }
         if (t.startsWith("bootstrap: loading app preferences file")) {
             setSeg2(0.28f, "Verification", 0xFFFFFFFF);
         }
@@ -259,6 +240,28 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         binding.twoStep.setSeg2(p, label, color);
     }
 
+    /** VIS4: the room the stack keeps under the advanced-log card, which is also
+     *  exactly how tall the log panel and its fade are - one number in
+     *  @dimen/log_window_height, so the window and the box can never disagree. */
+    private int logWindowPx() {
+        return getResources().getDimensionPixelSize(R.dimen.log_window_height);
+    }
+
+    /** Turn the advanced log on or off from anywhere - the switch, a card being
+     *  lifted, the saved setting at startup.
+     *  OneUiSwitch is drawn from scratch and only reports a change when a finger
+     *  clicks it: quietly calling setChecked() moves the thumb and tells nobody,
+     *  which left the pill showing off while the log went on behaving as if it
+     *  were still on. Everything therefore comes through here. */
+    private void setAdvancedLog(boolean on) {
+        advancedLog = on;
+        binding.switchAdvancedLog.setChecked(on);
+        createDeviceProtectedStorageContext()
+                .getSharedPreferences("dfroot", MODE_PRIVATE)
+                .edit().putBoolean("advanced_log", on).apply();
+        updateLogVisibility();
+    }
+
     /** Visibility of log / share button / progress bar, composed from the
      *  advanced-log setting and whether any run data exists. The log block
      *  needs the switch; the share circle does not - a finished run can always
@@ -266,13 +269,55 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     private void updateLogVisibility() {
         boolean hasRun = logBuffer.length() > 0
                 || (lastLogFile != null && lastLogFile.exists());
-        boolean showLog = advancedLog && hasRun;
-        binding.outputScroll.setVisibility(showLog ? View.VISIBLE : View.GONE);
+        // The log lives under its own card, so a collapsed card takes the log
+        // with it - "Reset layout" brings both back.
+        logAllowed = advancedLog && hasRun && !hiddenCards.contains("log");
+        // VIS4: the log hangs off the advanced-log card, so the window the stack
+        // keeps for it follows the log. The stack then does the placing - the
+        // panel and its fade are handed over in setupCardStack().
+        // The window is cut before the log fades up, so the panel and its
+        // gradient are already lying in the right place when they appear: show
+        // the log first and slide the gradient in behind it, and the log reads
+        // as one bright flash before the fade catches up with it.
+        // The window exists for exactly as long as the log is on screen and for
+        // no longer - a drag included. Lifting a card puts the log away
+        // (VIS2.1), and the room it kept has to go with it: held open, every
+        // card below the one being moved sat a whole window too low and slid
+        // that much further than it ever should, which is what made a reorder
+        // look like the cards underneath were dropping out of the screen. The
+        // stack re-lays itself out the moment the window changes, so the drag
+        // that is starting measures the slots the cards actually have.
+        binding.cardStack.setLogGap(logAllowed ? logWindowPx() : 0);
+        fadeLog(logAllowed && !logHiddenForDrag);
         // Share circle: any FINISHED run, advanced log on or off. Still hidden
         // while a run is in flight (the log is being written) and shown for a
         // saved log from a previous boot, which is finished by definition.
         setShareButtonVisible(hasRun && !running);
         // Progress bar is the simple status: always visible.
+    }
+
+    /**
+     * Ease the log box in or away (VIS2.1, VIS4). The log has half a dozen
+     * reasons to appear or vanish - the switch, a run starting, a card being
+     * lifted, that card being collapsed - and every one of them used to flip the
+     * views between GONE and VISIBLE like a light switch, which read as a flash.
+     * It now moves on one alpha, and a log that is fading out only leaves the
+     * layout once there is nothing left of it to see.
+     * One alpha for one box: the text and the gradient over it are the same view
+     * since VIS4, so there is nothing left that could fall a frame behind.
+     */
+    private void fadeLog(boolean show) {
+        final View box = binding.logWindow;
+        boolean visible = box.getVisibility() == View.VISIBLE;
+        float target = show ? 1f : 0f;
+        if (visible == show && box.getAlpha() == target) return;
+        box.animate().cancel();
+        if (show) box.setVisibility(View.VISIBLE);
+        box.animate().alpha(target).setDuration(LOG_FADE_MS)
+                .withEndAction(() -> {
+                    if (box.getAlpha() <= 0f) box.setVisibility(View.GONE);
+                })
+                .start();
     }
 
     /** Pop the share circle in/out with the same animation the KernelSU
@@ -384,32 +429,14 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         mDeCtx = createDeviceProtectedStorageContext();
-        LicenseCache.init(this);
-        // 首次启动：请求 MANAGE_EXTERNAL_STORAGE；已授权则清理旧分身
-        mExec.execute(() -> {
-            if (!ExternalCache.hasPermission(this)) {
-                mMain.post(() -> ExternalCache.requestPermission(this));
-            } else {
-                ExternalCache.cleanupClones();
-            }
-        });
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        // Version tag flowing right after the header title.
-        SpannableString title = new SpannableString("DirtyFrag 1.11");
-        pillSpan = new VersionPillSpan(0.45f);
-        title.setSpan(pillSpan, 10, title.length(),
-                SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);
-        binding.toolbar.setTitle(title);
+        // Plain title: app name DF plus the build version.
+        binding.toolbar.setTitle("DF " + BuildConfig.VERSION_NAME);
         // NOTE: no setSupportActionBar() - it makes the ActionBar delegate draw
         // the title and ignore the toolbar's titleTextAppearance (breaks bold).
         // The toolbar renders its own title via app:titleTextAppearance.
-
-        // Update check (SamSU-style): the pill around the version turns green
-        // when GitHub has a newer release; tapping the title opens the releases
-        // page (only while an update is flagged, so it stays a no-op otherwise).
-        mExec.execute(this::checkForAppUpdate);
 
         // D2 vault status (Samsung VaultKeeper): Odin flashing allowed or
         // locked. Read-only; non-Samsung devices show "not available".
@@ -439,54 +466,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             if (moduleRefresh) return;
             btn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             applyModuleState(on);
-        });
-
-        // ---- Vr disarm (W1c): toggle + funcs offset input ----------------
-        // The offset is device-specific (vivo's tracepoint carries an extra
-        // probestub member, so funcs sits at 0x48, not mainline's 0x40).
-        // Auto mode lets the ko resolve it from the kernel's own BTF, which is
-        // the only per-device ground truth - the manual field is a fallback.
-        vrRefresh = true;
-        SharedPreferences vrSp = mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE);
-        binding.switchVr.setChecked(vrSp.getBoolean("vr_disarm", false));
-        binding.vrOffsetInput.setText(vrSp.getString("vr_off", ""));
-        binding.switchVrAuto.setChecked(vrSp.getBoolean("vr_auto", true));
-        applyVrState(binding.switchVr.isChecked(), false);
-        vrRefresh = false;
-        binding.switchVr.setOnCheckedChangeListener((btn, on) -> {
-            if (vrRefresh) return;
-            btn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            applyVrState(on, true);
-        });
-        binding.switchVrAuto.setOnCheckedChangeListener((btn, on) -> {
-            if (vrRefresh) return;
-            btn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            applyVrAuto(on);
-        });
-        binding.vrOffsetInput.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
-                if (!vrRefresh) saveVrOffset(s.toString());
-            }
-            @Override public void afterTextChanged(android.text.Editable s) {}
-        });
-
-        // Force real bold (wght 700) One UI Sans on the toolbar title TextView.
-        binding.toolbar.post(() -> {
-            Typeface base = ResourcesCompat.getFont(this, R.font.inter_vf);
-            if (base == null) return;
-            Typeface bold = Typeface.create(base, 700, false);
-            for (int i = 0; i < binding.toolbar.getChildCount(); i++) {
-                View child = binding.toolbar.getChildAt(i);
-                if (child instanceof TextView) {
-                    titleView = (TextView) child;
-                    titleView.setTypeface(bold);
-                    titleView.setOnClickListener(v -> {
-                        if (updateAvailable) openUrl(
-                                "https://github.com/mitschud/DirtyFrag/releases");
-                    });
-                }
-            }
         });
 
         if (new File("/dev/df").exists()) {
@@ -527,13 +506,8 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 .getSharedPreferences("dfroot", MODE_PRIVATE)
                 .getBoolean("advanced_log", false);
         binding.switchAdvancedLog.setChecked(advancedLog);
-        binding.switchAdvancedLog.setOnCheckedChangeListener((btn, checked) -> {
-            advancedLog = checked;
-            createDeviceProtectedStorageContext()
-                    .getSharedPreferences("dfroot", MODE_PRIVATE)
-                    .edit().putBoolean("advanced_log", checked).apply();
-            updateLogVisibility();
-        });
+        binding.switchAdvancedLog.setOnCheckedChangeListener(
+                (btn, checked) -> setAdvancedLog(checked));
         updateLogVisibility();
 
         // Restore the simple status for the current state: rooted device or a
@@ -621,108 +595,24 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             box.setBackgroundResource(R.drawable.popup_bg);
             box.setPadding(0, (int) (6 * md), 0, (int) (6 * md));
 
-            // -- Github Page row --
-            TextView ghRow = new TextView(this);
-            ghRow.setBackgroundResource(R.drawable.menu_row_highlight);
-            ghRow.setText("Github Page");
-            ghRow.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
-            ghRow.setPadding((int) (20 * md), 0, 0, 0);
-            ghRow.setTextColor(0xFFE8E8E8);
-            ghRow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-            ghRow.setOnClickListener(v2 -> {
+            // -- Reset layout row (VIS5): this slot used to hold "Remove
+            //    KSU/KSUD", which never did anything useful. It now puts the
+            //    cards back in the shipped order and brings back every card the
+            //    user hid. --
+            TextView rlRow = new TextView(this);
+            rlRow.setBackgroundResource(R.drawable.menu_row_highlight);
+            rlRow.setText("Reset layout");
+            rlRow.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
+            rlRow.setPadding((int) (20 * md), 0, 0, 0);
+            rlRow.setTextColor(0xFFE8E8E8);
+            rlRow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+            rlRow.setOnClickListener(v2 -> {
                 v2.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                openUrl("https://github.com/mitschud/DirtyFrag");
-            });
-            box.addView(ghRow, new android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (46 * md)));
-
-            // -- Expert Mode row: white dot appears when enabled --
-            android.widget.LinearLayout exRow = new android.widget.LinearLayout(this);
-            exRow.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
-            exRow.setPadding((int) (20 * md), 0, 0, 0);
-            TextView exText = new TextView(this);
-            exRow.setBackgroundResource(R.drawable.menu_row_highlight);
-            exText.setText("Expert Mode");
-            exText.setTextColor(0xFFE8E8E8);
-            exText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-            exRow.addView(exText);
-            final android.view.View[] dotRef = {null};
-            android.view.View dot = new android.view.View(this);
-            dot.setBackgroundResource(R.drawable.dot_white);
-            android.widget.LinearLayout.LayoutParams dotLp =
-                    new android.widget.LinearLayout.LayoutParams(
-                            (int) (7 * md), (int) (7 * md));
-            dotLp.setMargins((int) (7 * md), 0, 0, 0);
-            dot.setVisibility(expertMode ? View.VISIBLE : View.GONE);
-            exRow.addView(dot, dotLp);
-            dotRef[0] = dot;
-            exRow.setOnClickListener(v2 -> {
-                v2.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                expertMode = !expertMode;
-                createDeviceProtectedStorageContext()
-                        .getSharedPreferences("dfroot", MODE_PRIVATE)
-                        .edit().putBoolean("expert_mode", expertMode).apply();
-                applyExpertMode();
-                if (dotRef[0] != null)
-                    dotRef[0].setVisibility(expertMode ? View.VISIBLE : View.GONE);
-            });
-            box.addView(exRow, new android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (46 * md)));
-
-            // -- Remove KSU/KSUD row: 3-tap confirm, greyed out until a manager
-            //    is picked. Pre-3.2 this hardcoded me.weishu.kernelsu; it now
-            //    targets whichever manager is actually selected. --
-            final boolean haveManager = suManagerPkg != null;
-            android.widget.LinearLayout rmCol = new android.widget.LinearLayout(this);
-            rmCol.setOrientation(android.widget.LinearLayout.VERTICAL);
-            rmCol.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
-            rmCol.setPadding((int) (20 * md), 0, (int) (20 * md), 0);
-            TextView rmTitle = new TextView(this);
-            rmCol.setBackgroundResource(R.drawable.menu_row_highlight);
-            rmTitle.setText("Remove KSU/KSUD");
-            rmTitle.setGravity(android.view.Gravity.START);
-            rmTitle.setTextColor(haveManager ? 0xFFE8E8E8 : 0xFF6E6E6E);
-            rmTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-            rmCol.addView(rmTitle);
-            TextView rmSub = new TextView(this);
-            rmSub.setText(haveManager ? "Click 3 times" : "No SU manager selected");
-            rmSub.setGravity(android.view.Gravity.START);
-            rmSub.setTextColor(haveManager ? 0xFF8E8E8E : 0xFF5A5A5A);
-            rmSub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
-            rmCol.addView(rmSub);
-            final int[] taps = {0};
-            rmCol.setOnClickListener(v2 -> {
-                if (!haveManager) return;
-                v2.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                taps[0]++;
-                if (taps[0] == 1) {
-                    rmTitle.setText("Are you sure");
-                    rmSub.setText("Click 2 times");
-                    return;
-                }
-                if (taps[0] == 2) {
-                    rmTitle.setText("One more click");
-                    rmSub.setText("Click 1 time");
-                    return;
-                }
                 if (pwRef[0] != null) pwRef[0].dismiss();
-                // Deliberately NOT calling `ksud uninstall`: its upstream
-                // implementation force-flashes a stored boot image when a backup
-                // exists and reboots the device after 5 seconds - surprises we
-                // don't want. DirtyFrag's kernel side is a page-cache patch that
-                // a plain reboot clears, so removing the manager app is the job.
-                try {
-                    Intent un = new Intent(Intent.ACTION_DELETE,
-                            Uri.fromParts("package", suManagerPkg, null));
-                    un.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(un);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this,
-                            "Uninstall prompt unavailable", Toast.LENGTH_SHORT).show();
-                }
+                resetCardLayout();
             });
-            box.addView(rmCol, new android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (58 * md)));
+            box.addView(rlRow, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (46 * md)));
 
             // Width: content, but at least 210dp so the popup reads properly.
             box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
@@ -738,22 +628,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                     binding.dimOverlay.animate().alpha(0f).setDuration(150)
                             .withEndAction(() -> binding.dimOverlay
                                     .setVisibility(View.GONE)).start());
-
-            // Centered separators between the rows.
-            android.widget.LinearLayout.LayoutParams sepLp =
-                    new android.widget.LinearLayout.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, (int) md));
-            sepLp.setMargins((int) (20 * md), 0, (int) (20 * md), 0);
-            android.view.View sep1 = new android.view.View(this);
-            sep1.setBackgroundColor(0xFF3F3F3F);
-            box.addView(sep1, 1, sepLp);
-            android.view.View sep2 = new android.view.View(this);
-            sep2.setBackgroundColor(0xFF3F3F3F);
-            android.widget.LinearLayout.LayoutParams sep2Lp =
-                    new android.widget.LinearLayout.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, (int) md));
-            sep2Lp.setMargins((int) (20 * md), 0, (int) (20 * md), 0);
-            box.addView(sep2, 3, sep2Lp);
 
             box.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override
@@ -784,151 +658,315 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         });
         ComponentName bootReceiver = new ComponentName(this, BootReceiver.class);
         int state = getPackageManager().getComponentEnabledSetting(bootReceiver);
-        boolean bootEnabled = state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        // The manifest enables the receiver, so DEFAULT means ON.
+        boolean bootEnabled = state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                || state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
         binding.switchBootStart.setChecked(bootEnabled);
         binding.switchBootStart.setOnCheckedChangeListener((btn, checked) -> {
             getPackageManager().setComponentEnabledSetting(bootReceiver,
                 checked ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                         : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 PackageManager.DONT_KILL_APP);
-            binding.switchAutoSoftReboot.setEnabled(checked);
         });
 
-        boolean autoSoftReboot = createDeviceProtectedStorageContext()
-                .getSharedPreferences("dfroot", MODE_PRIVATE)
-                .getBoolean("auto_soft_reboot", false);
-        binding.switchAutoSoftReboot.setChecked(autoSoftReboot);
-        binding.switchAutoSoftReboot.setEnabled(bootEnabled);
-        binding.switchAutoSoftReboot.setOnCheckedChangeListener((btn, checked) ->
-            createDeviceProtectedStorageContext()
-                .getSharedPreferences("dfroot", MODE_PRIVATE)
-                .edit().putBoolean("auto_soft_reboot", checked).apply());
-
-        // Expert mode gates the autorun card: locked until toggled in the menu.
-        expertMode = createDeviceProtectedStorageContext()
-                .getSharedPreferences("dfroot", MODE_PRIVATE)
-                .getBoolean("expert_mode", false);
-        applyExpertMode();
+        // Movable card stack (VIS1 - VIS5): hold-to-lift reorder with the card
+        // stuck to the finger, the per-card hide badge and the order + hidden
+        // flags from dfroot_ui.
+        setupCardStack();
 
         // Run stays locked until an SU manager is selected (and, after a failed
         // run, until the device has been rebooted).
-        if(!LicenseGate.isGranted()){
-            binding.btnRun.setEnabled(false);
-            binding.btnRun.setText("需要卡密");
-            binding.getRoot().post(this::tryAutoFillOrShowGate);
-        } else {
-            startRemainingTimer();
-        }
         updateRunButton();
     }
 
+    // ---- Movable card stack (VIS1 - VIS5) -----------------------------------
 
-    private void tryAutoFillOrShowGate(){
-        mExec.execute(() -> {
-            // 优先读外部缓存（清 app data 后仍存在）
-            String cardKey = null;
-            ExternalCache.Entry ext = ExternalCache.read(this);
-            if (ext != null) cardKey = ext.cardKey;
-            // 回退内部缓存
-            if (cardKey == null) {
-                LicenseCache.Entry e = LicenseCache.read();
-                if (e != null) cardKey = e.cardKey;
+    /** The stack card a prefs key refers to. */
+    private DraggableCardView cardForKey(String key) {
+        if (key == null) return null;
+        switch (key) {
+            case "sumanager": return binding.cardSuManager;
+            case "autorun": return binding.cardBoot;
+            case "modules": return binding.cardModules;
+            case "log": return binding.cardLog;
+            default: return null;
+        }
+    }
+
+    /** The prefs key of a stack card, or null if it is not one of them. */
+    private String keyForCard(View card) {
+        for (String key : CARD_KEYS) {
+            if (cardForKey(key) == card) return key;
+        }
+        return null;
+    }
+
+    /**
+     * Wires the movable stack (VIS1): the hide badges, the order and hidden
+     * flags the user left behind on last exit, and the tap-outside-to-accept
+     * gesture. Nothing here changes what a card DOES - the toggles, the manager
+     * picker and the autorun component are wired where they always were, only
+     * the position of their card in the stack moves (RULES 4).
+     */
+    private void setupCardStack() {
+        final CardStackLayout stack = binding.cardStack;
+        // Above the log scroll and the pills (0dp), below the accept sheet
+        // (5dp) and the hide badges (26dp): the stack keeps first pick of every
+        // touch, the sheet catches the rest, the badge floats over both.
+        stack.setElevation(10 * getResources().getDisplayMetrics().density);
+        // VIS4: the log panel belongs to the advanced-log card. The stack keeps a
+        // window of room under that card for the log to show through and slides
+        // the panel and its fade into it - the stack owns the geometry, so a
+        // settle, a collapse or a reorder can never leave the log somewhere else.
+        stack.setLogCard(binding.cardLog);
+        stack.setLogWindow(binding.logWindow);
+        stack.setLogGap(logAllowed ? logWindowPx() : 0);
+        stack.setListener(new CardStackLayout.Listener() {
+            @Override
+            public void onCardLifted(View card) {
+                // VIS4: the log belongs to a card, and lifting that card means it
+                // may end up somewhere else - with the log trailing after it.
+                // Chasing the window across a stack in motion is what kept
+                // leaving the panel and its gradient a layout behind, so picking
+                // a card up now puts the advanced log away. The thumb flips off
+                // while the card is still in the hand, and the log is turned back
+                // on once the card is where it belongs.
+                if (advancedLog) setAdvancedLog(false);
+                setLogHiddenForDrag(true);
+                setAcceptOverlay(false);
+                showHideButton(card);
+                // Closing the window takes the cards under the log card - this one
+                // included - straight back up again, and the card then snaps down
+                // under the finger. Keep the chip glued through both of those
+                // rather than leaving it where the card was before the layout
+                // moved it; onCardMoved takes over from the next drag frame.
+                followBadgeDuringSettle(card);
             }
-            if (cardKey != null) {
-                long ntscNow = NtscTimeClient.fetch();
-                if (ntscNow > 0) {
-                    CardKeyManager.V v = CardKeyManager.verify(this, cardKey, ntscNow);
-                    if (v.r == CardKeyManager.R.OK) {
-                        LicenseGate.grant(v.exp, ntscNow);
-                        mMain.post(() -> { updateRunButton(); startRemainingTimer(); });
-                        return;
-                    } else if (v.r == CardKeyManager.R.EXPIRED) {
-                        LicenseCache.clear();
-                        ExternalCache.clear(this);
-                    }
-                }
+
+            @Override
+            public void onCardMoved(View card) {
+                placeHideButton(card);
             }
-            mMain.post(this::showLicenseGate);
+
+            @Override
+            public void onCardDropped(View card, boolean moved) {
+                setLogHiddenForDrag(false);
+                setAcceptOverlay(true);
+                placeHideButton(card);
+                followBadgeDuringSettle(card);
+                if (moved) saveCardLayout();
+            }
+
+            @Override
+            public void onCardSelectionCleared() {
+                setAcceptOverlay(false);
+                hideAllHideButtons();
+            }
         });
-    }
 
-    private final Handler mTickHandler = new Handler(Looper.getMainLooper());
-    private long ntscBaseMs = 0;
-    private long elapsedBaseMs = 0;
-    private final Runnable mTickRunnable = new Runnable(){
-        @Override public void run(){
-            updateRemaining();
-            mTickHandler.postDelayed(this, 30000);
+        final float md = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < CARD_KEYS.length; i++) {
+            final DraggableCardView card = cardForKey(CARD_KEYS[i]);
+            // RULES 3: the SU Manager card moves but can never be hidden.
+            card.setHideable(!"sumanager".equals(CARD_KEYS[i]));
+            android.widget.ImageButton b = new android.widget.ImageButton(this);
+            b.setBackgroundResource(R.drawable.bg_card_hide_button);
+            b.setImageResource(R.drawable.ic_card_hide);
+            b.setImageTintList(ColorStateList.valueOf(0xFF3A3A3C));
+            b.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            b.setPadding(0, 0, 0, 0);
+            b.setContentDescription("Hide card");
+            // Above the lifted card (18dp), below the menu dim layer (30dp).
+            b.setElevation(26 * md);
+            b.setVisibility(View.GONE);
+            b.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                hideCard(card);
+            });
+            int size = (int) (HIDE_BTN_DP * md);
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams lp =
+                    new androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                            size, size);
+            binding.getRoot().addView(b, lp);
+            hideButtons[i] = b;
         }
-    };
 
-    private void startRemainingTimer(){
-        mTickHandler.removeCallbacks(mTickRunnable);
-        mTickHandler.post(mTickRunnable);
+        // Saved order first, then the hidden flags: a hidden card keeps its
+        // slot in the stack, so showing it again puts it back where it was.
+        List<View> seq = new ArrayList<>();
+        for (String key : CardLayoutStore.loadOrder(mDeCtx, CARD_KEYS)) {
+            DraggableCardView c = cardForKey(key);
+            if (c != null && !seq.contains(c)) seq.add(c);
+        }
+        stack.applyOrder(seq);
+        hiddenCards.addAll(CardLayoutStore.loadHidden(mDeCtx, CARD_KEYS));
+        for (String key : hiddenCards) {
+            DraggableCardView c = cardForKey(key);
+            if (c != null && c.isHideable()) c.setVisibility(View.GONE);
+        }
+        // Whichever card ends up on top must sit flush, so the 12dp gaps are
+        // handed out again now that the hidden ones are out of the way.
+        stack.applyOrder(seq);
+        // The hidden flags arrive after the log was last composed, and a
+        // collapsed advanced-log card takes the log with it (VIS4).
+        updateLogVisibility();
+
+        // The accept sheet: full screen, invisible, under the stack (10dp) but
+        // above the log scroll and the pills, so a tap anywhere that is not a
+        // card accepts the layout (VIS2.2). It has to be a real view: the log
+        // scroll and the pills consume their own touches, so a listener on the
+        // root layout would never hear the tap.
+        androidx.constraintlayout.widget.ConstraintLayout.LayoutParams alp =
+                new androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(0, 0);
+        alp.leftToLeft = alp.rightToRight =
+                androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID;
+        alp.topToTop = alp.bottomToBottom =
+                androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID;
+        acceptOverlay = new View(this);
+        acceptOverlay.setClickable(true);
+        acceptOverlay.setElevation(5 * md);
+        acceptOverlay.setVisibility(View.GONE);
+        acceptOverlay.setOnClickListener(v -> stack.clearSelection());
+        binding.getRoot().addView(acceptOverlay, alp);
     }
 
-    private void updateRemaining(){
-        if(binding == null || binding.tvRemaining == null) return;
-        if(!LicenseGate.isGranted()){ binding.tvRemaining.setText(""); return; }
-        if(ntscBaseMs == 0){
-            new Thread(() -> {
-                long t = NtscTimeClient.fetch();
-                if(t > 0){
-                    ntscBaseMs = t;
-                    elapsedBaseMs = android.os.SystemClock.elapsedRealtime();
-                    mTickHandler.post(this::updateRemaining);
-                }
-            }).start();
+    /** The accept sheet is up only while a card still carries the outline. */
+    private void setAcceptOverlay(boolean on) {
+        if (acceptOverlay != null) {
+            acceptOverlay.setVisibility(on ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** The badge that belongs to a stack card, or null. */
+    private android.widget.ImageButton hideButtonFor(View card) {
+        String key = keyForCard(card);
+        if (key == null) return null;
+        for (int i = 0; i < CARD_KEYS.length; i++) {
+            if (CARD_KEYS[i].equals(key)) return hideButtons[i];
+        }
+        return null;
+    }
+
+    /** Show the badge of the lifted card only (VIS1.4). */
+    private void showHideButton(View card) {
+        hideAllHideButtons();
+        android.widget.ImageButton b = hideButtonFor(card);
+        if (b == null || !(card instanceof DraggableCardView)
+                || !((DraggableCardView) card).isHideable()) {
             return;
         }
-        long elapsedNow = android.os.SystemClock.elapsedRealtime();
-        long estimatedNtsc = ntscBaseMs + (elapsedNow - elapsedBaseMs);
-        long expire = LicenseGate.expireMs();
-        if(expire <= 0){ binding.tvRemaining.setText(""); return; }
-        long remain = expire - estimatedNtsc;
-        if(remain <= 0){
-            binding.tvRemaining.setText("卡密已过期");
-            LicenseGate.reset();
-            binding.btnRun.setEnabled(false);
-            binding.btnRun.setText("需要卡密");
-            binding.btnRun.setTextColor(0xFF6E6E6E);
-            binding.btnRun.setBackgroundTintList(ColorStateList.valueOf(0xFF1F1F1F));
-            ((com.google.android.material.button.MaterialButton) binding.btnRun)
-                    .setStrokeColor(ColorStateList.valueOf(0xFF1F1F1F));
-            return;
+        b.setVisibility(View.VISIBLE);
+        placeHideButton(card);
+    }
+
+    private void hideAllHideButtons() {
+        for (android.widget.ImageButton b : hideButtons) {
+            if (b != null) b.setVisibility(View.GONE);
         }
-        // 同步时间基准给 LicenseGate
-        LicenseGate.updateTimeBase(ntscBaseMs, elapsedBaseMs);
-        long h = remain / 3600000L;
-        long m = (remain % 3600000L) / 60000L;
-        binding.tvRemaining.setText(String.format(java.util.Locale.CHINA, "剩余 %d小时%d分钟", h, m));
+        binding.cardStack.clearKeepTouchArea();
     }
 
-    private void showLicenseGate(){
-        LicenseDialogFragment d=new LicenseDialogFragment();
-        d.setCancelable(false);
-        d.setCB(()->runOnUiThread(()->{updateRunButton();loadSuManagerPref();startRemainingTimer();}));
-        d.show(getSupportFragmentManager(),"license");
+    /**
+     * Glue the badge to the card's top edge, following it while dragged. Its
+     * centre is put on the LEFT edge of the card - the leftmost point of the
+     * outlined top edge - so the chip straddles the outline in both directions:
+     * half over the card and half over the side margin, half above the card and
+     * half below. It is no longer parked a corner radius in from the left, which
+     * left it floating over the card instead of on its edge (VIS1.4). The chip is
+     * 30dp and the stack is inset 16dp, so the overhang stops 1dp shy of the
+     * screen edge and nothing is cut off.
+     */
+    private void placeHideButton(View card) {
+        android.widget.ImageButton b = hideButtonFor(card);
+        if (b == null || b.getVisibility() != View.VISIBLE) return;
+        float md = getResources().getDisplayMetrics().density;
+        int size = b.getWidth() > 0 ? b.getWidth() : Math.round(HIDE_BTN_DP * md);
+        int[] at = new int[2];
+        int[] root = new int[2];
+        card.getLocationInWindow(at);
+        binding.getRoot().getLocationInWindow(root);
+        float bx = at[0] - root[0] - size / 2f;
+        float by = at[1] - root[1] - size / 2f;
+        b.setX(bx);
+        b.setY(by);
+        // ... and tell the stack to let the badge's own taps through.
+        CardStackLayout stack = binding.cardStack;
+        stack.setKeepTouchArea(bx - stack.getX(), by - stack.getY(),
+                bx + size - stack.getX(), by + size - stack.getY());
     }
 
-    @Override public void onBackPressed(){
-        if(!LicenseGate.isGranted())return;
-        super.onBackPressed();
+    /** The badge keeps following the card while it settles into its new slot. */
+    private void followBadgeDuringSettle(final View card) {
+        binding.cardStack.postDelayed(new Runnable() {
+            private int ticks = 16;
+
+            @Override
+            public void run() {
+                placeHideButton(card);
+                if (--ticks > 0) binding.cardStack.postDelayed(this, 16);
+            }
+        }, 16);
     }
 
-    /** Expert mode off: the autorun card is inaccessible - greyed text and
-     *  disabled toggles, titles suffixed with (Expert). */
-    private void applyExpertMode() {
-        boolean ok = expertMode;
-        binding.tvAutorunTitle.setText(ok ? "Autorun" : "Autorun (Expert)");
-        binding.tvRebootTitle.setText(ok ? "Auto reboot" : "Auto reboot (Expert)");
-        binding.tvAutorunTitle.setTextColor(ok ? 0xFFFFFFFF : 0xFF6E6E6E);
-        binding.tvAutorunDesc.setTextColor(ok ? 0xFF9E9E9E : 0xFF5A5A5A);
-        binding.tvRebootTitle.setTextColor(ok ? 0xFFFFFFFF : 0xFF6E6E6E);
-        binding.tvRebootDesc.setTextColor(ok ? 0xFF9E9E9E : 0xFF5A5A5A);
-        binding.switchBootStart.setEnabled(ok);
-        binding.switchAutoSoftReboot.setEnabled(ok
-                && binding.switchBootStart.isChecked());
+    /** VIS1.4: collapse a card out of the stack for good. The SU Manager card
+     *  refuses to be hidden (RULES 3); "Reset layout" brings the rest back. */
+    private void hideCard(DraggableCardView card) {
+        String key = keyForCard(card);
+        if (key == null || !card.isHideable() || hiddenCards.contains(key)) return;
+        hiddenCards.add(key);
+        // VIS4: collapsing the advanced-log card takes the log with it.
+        updateLogVisibility();
+        binding.cardStack.clearSelection();
+        hideAllHideButtons();
+        binding.cardStack.hideCard(card);
+        // VIS4: the log follows the advanced-log card, so a collapse anywhere in
+        // the stack moves it - but the stack re-reads the window before every
+        // frame, so there is nothing left to re-glue here.
+        saveCardLayout();
+    }
+
+    /** VIS5: back to the shipped order with every card showing again. */
+    private void resetCardLayout() {
+        CardStackLayout stack = binding.cardStack;
+        stack.clearSelection();
+        hideAllHideButtons();
+        hiddenCards.clear();
+        List<View> seq = new ArrayList<>();
+        for (String key : CARD_KEYS) {
+            DraggableCardView card = cardForKey(key);
+            seq.add(card);
+            stack.showCard(card);
+        }
+        stack.applyOrder(seq);
+        // VIS4: everything is back where it started, including the log - the
+        // stack puts it there on the next frame.
+        updateLogVisibility();
+        saveCardLayout();
+        Toast.makeText(this, "Card layout reset", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Write the stack order and the hidden flags to dfroot_ui. */
+    private void saveCardLayout() {
+        List<String> keys = new ArrayList<>();
+        for (View v : binding.cardStack.cardOrder()) {
+            String key = keyForCard(v);
+            if (key != null && !keys.contains(key)) keys.add(key);
+        }
+        CardLayoutStore.saveOrder(mDeCtx, keys);
+        CardLayoutStore.saveHidden(mDeCtx, hiddenCards);
+    }
+
+    /** VIS2.1: the scrollable log blacks out while a card is in flight and
+     *  shows again once the card has found its spot. */
+    private void setLogHiddenForDrag(boolean hidden) {
+        if (logHiddenForDrag == hidden) return;
+        logHiddenForDrag = hidden;
+        // One fade for every reason the log has to come and go (VIS2.1): sliding
+        // it away while a card is in the air is the same motion as showing it at
+        // all, so it goes through the same place instead of fighting it for the
+        // alpha.
+        if (hidden) fadeLog(false);
+        else updateLogVisibility();
     }
 
     /** Re-read the SU manager selection when returning to the app: the user may
@@ -939,10 +977,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         super.onResume();
         loadSuManagerPref();
         updateRunButton();
-        // 从设置页返回后，清理旧分身
-        if (ExternalCache.hasPermission(this)) {
-            mExec.execute(ExternalCache::cleanupClones);
-        }
     }
 
     private void setRootedState() {
@@ -967,93 +1001,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 on ? "KSU modules enabled - applies at next root"
                         : "KSU modules disabled - applies at next root",
                 Toast.LENGTH_SHORT).show();
-    }
-
-    // ---- Vr disarm (W1c) ----------------------------------------------------
-
-    /** Vr card: keep the prefs flag in step with the switch and reveal the
-     *  auto-row / manual offset field only while the stage is on. The abort
-     *  semantics live in the ko: an unresolvable offset renames the bootstrap
-     *  away instead of blind-writing the tracepoint. animate=false on load. */
-    private void applyVrState(boolean on, boolean animate) {
-        SharedPreferences sp = mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE);
-        sp.edit().putBoolean("vr_disarm", on).apply();
-        binding.vrSubtitle.setText(on
-                ? "开启 - 拉起管理器前拆除 vivo 探针"
-                : "关闭 - 不动 sys_exit 探针");
-        binding.vrAutoRow.setVisibility(on ? View.VISIBLE : View.GONE);
-        if (animate) {
-            binding.vrOffsetInput.animate().cancel();
-            if (on) {
-                binding.vrOffsetInput.setAlpha(0f);
-                binding.vrOffsetInput.setVisibility(View.VISIBLE);
-                binding.vrOffsetInput.animate().alpha(1f).setDuration(150).start();
-            } else {
-                binding.vrOffsetInput.animate().alpha(0f).setDuration(120)
-                        .withEndAction(() -> binding.vrOffsetInput.setVisibility(View.GONE))
-                        .start();
-            }
-        } else {
-            binding.vrOffsetInput.setVisibility(on ? View.VISIBLE : View.GONE);
-            binding.vrOffsetInput.setAlpha(1f);
-        }
-        applyVrAuto(sp.getBoolean("vr_auto", true));
-    }
-
-    /** Auto-resolve switch: on = the ko derives the offset from the kernel's
-     *  own BTF at runtime, so the manual field is locked (greyed). Off = the
-     *  typed offset is passed through unchanged. */
-    private void applyVrAuto(boolean on) {
-        SharedPreferences sp = mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE);
-        sp.edit().putBoolean("vr_auto", on).apply();
-        binding.vrOffsetInput.setEnabled(!on);
-        binding.vrOffsetInput.animate().alpha(on ? 0.35f : 1f).setDuration(120).start();
-        if (on) binding.vrOffsetInput.setTextColor(0xFFFFFFFF);
-    }
-
-    /** Parses "72" / "0x48" / "0X48" (> 0, < 2^31) and persists the raw text.
-     *  Invalid input turns the text red and keeps the last valid value - the
-     *  failure never reaches the native runner, which would throw instead. */
-    private void saveVrOffset(String text) {
-        String t = text.trim();
-        boolean valid;
-        try {
-            boolean hex = t.startsWith("0x") || t.startsWith("0X");
-            long v = Long.parseLong(hex ? t.substring(2) : t, hex ? 16 : 10);
-            valid = v > 0 && v < (1L << 31);
-        } catch (Exception e) {
-            valid = false;
-        }
-        binding.vrOffsetInput.setTextColor(valid ? 0xFFFFFFFF : 0xFFE57373);
-        if (valid) {
-            mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE)
-                    .edit().putString("vr_off", t).apply();
-        }
-    }
-
-    /** Reads files/vr_offset.txt (written by the ko's W1c auto-resolve) and,
-     *  when numeric, stores it as the manual offset so the field shows the
-     *  value this kernel actually uses (vivo: 72 / 0x48, mainline: 64 / 0x40). */
-    private void syncVrOffsetFromKo(SharedPreferences sp) {
-        try {
-            File vf = new File(createDeviceProtectedStorageContext().getFilesDir(),
-                    "vr_offset.txt");
-            if (!vf.exists()) return;
-            String c = new String(java.nio.file.Files.readAllBytes(vf.toPath()),
-                    java.nio.charset.StandardCharsets.UTF_8).trim();
-            long v = Long.parseLong(c);
-            if (v <= 0 || v > 0x1000) return;
-            String nv = String.valueOf(v);
-            if (!nv.equals(sp.getString("vr_off", "").trim())) {
-                sp.edit().putString("vr_off", nv).apply();
-                vrRefresh = true;
-                binding.vrOffsetInput.setText(nv);
-                vrRefresh = false;
-            }
-            Log.i(TAG, "vr offset resolved by ko: " + nv);
-        } catch (Exception e) {
-            Log.i(TAG, "vr offset readback skipped: " + e);
-        }
     }
 
     // ---- SU manager picker --------------------------------------------------
@@ -1240,16 +1187,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     /** Single place that decides the Run pill's look and enabled state. */
     private void updateRunButton() {
         if (running) return;
-        // LicenseGate guard in updateRunButton
-        if (!LicenseGate.isGranted()) {
-            binding.btnRun.setEnabled(false);
-            binding.btnRun.setText("需要卡密");
-            binding.btnRun.setTextColor(0xFF6E6E6E);
-            binding.btnRun.setBackgroundTintList(ColorStateList.valueOf(0xFF1F1F1F));
-            ((com.google.android.material.button.MaterialButton) binding.btnRun)
-                    .setStrokeColor(ColorStateList.valueOf(0xFF1F1F1F));
-            return;
-        }
         if (new File("/dev/df").exists()) {
             setRootedState(true);
             return;
@@ -1265,61 +1202,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         binding.btnRun.setBackgroundTintList(ColorStateList.valueOf(ok ? 0xFF7A7A7A : 0xFF1F1F1F));
         ((com.google.android.material.button.MaterialButton) binding.btnRun)
                 .setStrokeColor(ColorStateList.valueOf(ok ? 0xFFA6A6A6 : 0xFF1F1F1F));
-    }
-
-    /** SamSU-style GitHub release check: the pill around the version turns
-     *  green when the latest published release tag differs from this build's
-     *  versionName. Silent on offline / rate-limit / API hiccups. */
-    private void checkForAppUpdate() {
-        try {
-            java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
-                    new java.net.URL("https://api.github.com/repos/mitschud/DirtyFrag/releases/latest")
-                            .openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(8000);
-            conn.setRequestProperty("Accept", "application/vnd.github+json");
-            conn.setRequestProperty("User-Agent", "DirtyFrag");
-            if (conn.getResponseCode() != 200) return;
-            java.io.BufferedReader reader = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(conn.getInputStream()));
-            StringBuilder body = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) body.append(line);
-            reader.close();
-            String tag = new org.json.JSONObject(body.toString()).optString("tag_name", "");
-            if (tag.isEmpty()) {
-                Log.i(TAG, "update check: empty tag_name");
-                return;
-            }
-            String latest = tag.replaceFirst("^[vV]", "").trim();
-            String mine;
-            try {
-                mine = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            } catch (Exception e) {
-                return;
-            }
-            if (latest.equalsIgnoreCase(mine)) return;
-            Log.i(TAG, "update check: update available (latest=" + latest + ")");
-            mMain.post(() -> {
-                updateAvailable = true;
-                // Grow the pill from its left edge into the lime update state,
-                // same 250ms feel as the Run pill's shrink.
-                if (titleView != null) {
-                    android.animation.ValueAnimator a =
-                            android.animation.ValueAnimator.ofFloat(0f, 1f);
-                    a.setDuration(250);
-                    a.addUpdateListener(anim -> {
-                        pillSpan.setProgress((float) anim.getAnimatedValue());
-                        titleView.invalidate();
-                    });
-                    a.start();
-                } else {
-                    pillSpan.setProgress(1f);
-                }
-            });
-        } catch (Exception e) {
-            Log.i(TAG, "update check failed: " + e);
-        }
     }
 
     /** Failure presentation: left bar label "Failure", right label "Reboot",
@@ -1522,7 +1404,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         }
         try {
             ContentValues values = new ContentValues();
-            values.put(MediaStore.Downloads.DISPLAY_NAME, "dirtyfrag_log.txt");
+            values.put(MediaStore.Downloads.DISPLAY_NAME, "df_log.txt");
             values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
             Uri uri = getContentResolver().insert(
                     MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
@@ -1542,31 +1424,17 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     }
 
     private void runExploit() {
-        // bootstrap.c reads soft_reboot straight out of the DE prefs, so mirror
-        // the Autorun card's choice into the key it reads right before launch.
-        SharedPreferences sp = mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE);
-        boolean autoSoftReboot = sp.getBoolean("auto_soft_reboot", false);
-        sp.edit().putBoolean("soft_reboot", autoSoftReboot).apply();
         lastFailReason = null;
         try {
             int rc = ExploitRunner.run(mDeCtx, this);
             if (rc != 0) {
                 // 0 ok, 1 ksud/bootstrap error, 2 poll timeout or bad setup,
                 // 3 failed to patch files (see exp.c markers[]).
-                String why = lastFailReason != null ? zhFailReason(lastFailReason)
+                String why = lastFailReason != null ? lastFailReason
                         : rc == 1 ? "ksud nonzero exit"
                         : rc == 2 ? "check logcat & dmesg"
-                        : rc == 4 ? "vr 探针拆除失败，提权链已中止"
                         : "failed to patch files";
                 report("\n=== exploit failed: " + why + " ===\n");
-            }
-            // Vr auto-resolve readback: the ko's UMH shell writes the resolved
-            // funcs offset (or "fail") into the DE files dir. A numeric value is
-            // this kernel's ground truth, so it corrects the stored manual value.
-            // "fail" means the chain already aborted - nothing to learn from it.
-            if (rc == 0 && sp.getBoolean("vr_disarm", false)
-                    && sp.getBoolean("vr_auto", true)) {
-                syncVrOffsetFromKo(sp);
             }
             mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE)
                     .edit().putBoolean("last_run_success", rc == 0).apply();
@@ -1586,14 +1454,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 }
                 updateLogVisibility();
             });
-        }
-    }
-
-    private void openUrl(String url) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (Exception e) {
-            Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show();
         }
     }
 

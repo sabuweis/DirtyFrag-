@@ -18,7 +18,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            app:title="DirtyFrag"
+            app:title="DF"
             app:titleMarginStart="32dp"
             app:titleTextAppearance="@style/ToolbarTitle">
 
@@ -51,22 +51,36 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/appBarLayout" />
 
-    <!-- SU Manager picker. Upstream 3.2 removed the bundled ksud binary and
-         stages it from the selected manager's nativeLibraryDir, so the exploit
-         cannot run at all until a manager is picked here. -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/cardSuManager"
+    <!-- Movable card stack (VIS1): the four OneUI cards live in a vertical
+         CardStackLayout. A tap is just a tap; hold anywhere on a card for a beat
+         and it lifts, snaps under the finger and sticks there until the finger
+         is lifted. The order and any hidden card are kept in dfroot_ui prefs.
+         The stack is wrap_content so the log below it still rides along with
+         whatever the cards add up to. -->
+    <com.li.df.CardStackLayout
+        android:id="@+id/cardStack"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
         android:layout_marginTop="8dp"
-        app:cardBackgroundColor="#FF1C1C1C"
-        app:cardCornerRadius="26dp"
-        app:strokeWidth="0dp"
+        android:layout_marginEnd="16dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/appBarLayout">
+
+    <!-- SU Manager picker. Upstream 3.2 removed the bundled ksud binary and
+         stages it from the selected manager's nativeLibraryDir, so the exploit
+         cannot run at all until a manager is picked here. -->
+    <com.li.df.DraggableCardView
+        android:id="@+id/cardSuManager"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="#FF1C1C1C"
+        app:cardCornerRadius="26dp"
+        app:strokeWidth="0dp">
 
         <LinearLayout
             android:id="@+id/rowSuManager"
@@ -117,21 +131,16 @@
 
         </LinearLayout>
 
-    </com.google.android.material.card.MaterialCardView>
+    </com.li.df.DraggableCardView>
 
-    <com.google.android.material.card.MaterialCardView
+    <com.li.df.DraggableCardView
         android:id="@+id/cardBoot"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
         android:layout_marginTop="12dp"
         app:cardBackgroundColor="#FF1C1C1C"
         app:cardCornerRadius="26dp"
-        app:strokeWidth="0dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/cardSuManager">
+        app:strokeWidth="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -174,48 +183,8 @@
 
                 </LinearLayout>
 
-                <df.root.OneUiSwitch
+                <com.li.df.OneUiSwitch
                     android:id="@+id/switchBootStart"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_vertical" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_gravity="center_vertical"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/tvRebootTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Auto reboot"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="16sp" />
-
-                    <TextView
-                        android:id="@+id/tvRebootDesc"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Soft reboots after root"
-                        android:textColor="#FF9E9E9E"
-                        android:textSize="12sp" />
-
-                </LinearLayout>
-
-                <df.root.OneUiSwitch
-                    android:id="@+id/switchAutoSoftReboot"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical" />
@@ -224,21 +193,16 @@
 
         </LinearLayout>
 
-    </com.google.android.material.card.MaterialCardView>
+    </com.li.df.DraggableCardView>
 
-    <com.google.android.material.card.MaterialCardView
+    <com.li.df.DraggableCardView
         android:id="@+id/cardModules"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
         android:layout_marginTop="12dp"
         app:cardBackgroundColor="#FF1C1C1C"
         app:cardCornerRadius="26dp"
-        app:strokeWidth="0dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/cardBoot">
+        app:strokeWidth="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -275,7 +239,7 @@
 
             </LinearLayout>
 
-            <df.root.OneUiSwitch
+            <com.li.df.OneUiSwitch
                 android:id="@+id/switchModules"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -284,143 +248,16 @@
 
         </LinearLayout>
 
-    </com.google.android.material.card.MaterialCardView>
+    </com.li.df.DraggableCardView>
 
-    <!-- Vr disarm (W1c): zero __tracepoint_sys_exit->funcs inside dfroot.ko
-         right before the manager is launched, so vivo's exit probe never sees a
-         fresh-root task. The funcs offset is device-specific (vivo shifts it to
-         0x48); auto mode lets the ko read it out of the kernel's own BTF, the
-         manual field is the fallback. Both rows only exist while the switch is
-         on - the same shape as the Modules card above. -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/cardVr"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginTop="12dp"
-        app:cardBackgroundColor="#FF1C1C1C"
-        app:cardCornerRadius="26dp"
-        app:strokeWidth="0dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/cardModules">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_gravity="center_vertical"
-                    android:orientation="vertical"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp">
-
-                    <TextView
-                        android:id="@+id/vrTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="去除 Vr 探针"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="16sp" />
-
-                    <TextView
-                        android:id="@+id/vrSubtitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="关闭 - 不动 sys_exit 探针"
-                        android:textColor="#FF9E9E9E"
-                        android:textSize="12sp" />
-
-                </LinearLayout>
-
-                <df.root.OneUiSwitch
-                    android:id="@+id/switchVr"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_vertical" />
-
-            </LinearLayout>
-
-            <!-- Auto-resolve row: only while the vr switch is on. On = the ko
-                 derives the funcs offset from the kernel's own BTF at runtime;
-                 the manual field below is then locked. -->
-            <LinearLayout
-                android:id="@+id/vrAutoRow"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:visibility="gone">
-
-                <TextView
-                    android:id="@+id/vrAutoTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_gravity="center_vertical"
-                    android:text="自动获取 Vr 偏移"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="14sp" />
-
-                <df.root.OneUiSwitch
-                    android:id="@+id/switchVrAuto"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_vertical"
-                    android:checked="true" />
-
-            </LinearLayout>
-
-            <EditText
-                android:id="@+id/vrOffsetInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="4dp"
-                android:background="@drawable/bg_license_input"
-                android:hint="funcs 偏移（十进制或 0x 十六进制，如 72 / 0x48）"
-                android:importantForAutofill="no"
-                android:inputType="text"
-                android:maxLength="18"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp"
-                android:textColor="#FFFFFFFF"
-                android:textColorHint="#FF6E6E6E"
-                android:textSize="14sp"
-                android:visibility="gone" />
-
-        </LinearLayout>
-
-    </com.google.android.material.card.MaterialCardView>
-
-    <com.google.android.material.card.MaterialCardView
+    <com.li.df.DraggableCardView
         android:id="@+id/cardLog"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
         android:layout_marginTop="12dp"
         app:cardBackgroundColor="#FF1C1C1C"
         app:cardCornerRadius="26dp"
-        app:strokeWidth="0dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/cardVr">
+        app:strokeWidth="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -456,7 +293,7 @@
 
             </LinearLayout>
 
-            <df.root.OneUiSwitch
+            <com.li.df.OneUiSwitch
                 android:id="@+id/switchAdvancedLog"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -464,60 +301,70 @@
 
         </LinearLayout>
 
-    </com.google.android.material.card.MaterialCardView>
+    </com.li.df.DraggableCardView>
 
-    <ScrollView
-        android:id="@+id/outputScroll"
+    </com.li.df.CardStackLayout>
+
+    <!-- The advanced log. CardStackLayout owns this box (VIS4): it keeps a window
+         of @dimen/log_window_height under the "Show advanced log" card and cuts
+         the box to exactly that window with a top margin, so the log is exactly as
+         tall as the room it was given and can never run under a card further down
+         the stack - which is what used to slice the text in half along the card
+         edges. The margin is set on a layout pass, never with a translation: a
+         translated view leaves the strip it already drew sitting on the screen
+         under the cards. The padding used to be 140dp to keep the last lines clear
+         of the pills the log scrolled beneath; the box is bounded now, so it only
+         needs a small inset.
+
+         The text and the fade are ONE box rather than two views that happen to
+         agree. Kept apart, each was placed on its own and faded on its own, and
+         the fade was reliably a step behind the text it is meant to be lying on -
+         the log flashed up whole and the gradient arrived after it. In one box the
+         gradient is simply the top of it: same place, same height, same alpha,
+         same frame. -->
+    <FrameLayout
+        android:id="@+id/logWindow"
         android:layout_width="0dp"
-        android:layout_height="0dp"
+        android:layout_height="@dimen/log_window_height"
         android:layout_marginStart="32dp"
         android:layout_marginEnd="32dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginBottom="16dp"
-        android:scrollbars="none"
-        android:overScrollMode="never"
-        android:clipToPadding="false"
-        android:paddingBottom="140dp"
-        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/cardLog">
+        app:layout_constraintTop_toTopOf="parent">
 
-        <TextView
-            android:id="@+id/outputView"
+        <ScrollView
+            android:id="@+id/outputScroll"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#FFB3B3B3"
-            android:textIsSelectable="false"
-            android:textSize="11sp" />
+            android:layout_height="match_parent"
+            android:scrollbars="none"
+            android:overScrollMode="never"
+            android:clipToPadding="false"
+            android:paddingBottom="8dp">
 
-    </ScrollView>
+            <TextView
+                android:id="@+id/outputView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#FFB3B3B3"
+                android:textIsSelectable="false"
+                android:textSize="11sp" />
 
-    <!-- OneUI-style bottom fade over the log -->
-    <df.root.BottomFadeView
-        android:id="@+id/bottomFade"
-        android:layout_width="0dp"
-        android:layout_height="400dp"
-        android:clickable="false"
-        android:focusable="false"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        </ScrollView>
+
+        <!-- OneUI-style fade over the log box. Not clickable, so a press that
+             lands on it carries on through to the text underneath: the bottom of
+             the log is covered in gradient, and still has to scroll. -->
+        <com.li.df.BottomFadeView
+            android:id="@+id/bottomFade"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="false"
+            android:focusable="false" />
+
+    </FrameLayout>
 
     <!-- OneUI-update-style two-step progress bar -->
-    <TextView
-        android:id="@+id/tvRemaining"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        android:text=""
-        android:textColor="#FFFFFFFF"
-        android:textSize="16sp"
-        app:layout_constraintBottom_toTopOf="@+id/twoStep"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
-    <df.root.TwoStepProgressView
+    <com.li.df.TwoStepProgressView
         android:id="@+id/twoStep"
         android:layout_width="0dp"
         android:layout_height="wrap_content"

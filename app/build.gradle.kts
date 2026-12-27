@@ -3,15 +3,15 @@ plugins {
 }
 
 android {
-    namespace = "df.root"
+    namespace = "com.li.df"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "df.root"
+        applicationId = "com.li.df"
         minSdk = 32
         targetSdk = 37
-        versionCode = 31
-        versionName = "1.11"
+        versionCode = 32
+        versionName = "1.15"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -32,7 +32,6 @@ android {
             signingConfig = signingConfigs.getByName("keystore")
         }
         release {
-            isDebuggable = false
             signingConfig = signingConfigs.getByName("keystore")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -43,6 +42,14 @@ android {
         }
     }
 
+// AGP 9 removed the old applicationVariants API; this is the replacement.
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("dirtyfrag.apk")
+        }
+    }
+}
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -54,6 +61,9 @@ android {
 
     buildFeatures {
         viewBinding = true
+        // The toolbar title reads BuildConfig.VERSION_NAME, so the title
+        // can never fall behind versionName again.
+        buildConfig = true
     }
 
     externalNativeBuild {
@@ -65,15 +75,6 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-        }
-    }
-}
-
-// AGP 9 removed the old applicationVariants API; this is the replacement.
-androidComponents {
-    onVariants { variant ->
-        variant.outputs.forEach { output ->
-            output.outputFileName.set("dirtyfrag.apk")
         }
     }
 }

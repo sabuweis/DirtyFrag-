@@ -1,9 +1,8 @@
-#include <sys/syscall.h>
+#include <syscall.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include <sys/types.h>
 
 // argv[0] = program name
 // argv[1] = file offset (decimal string)

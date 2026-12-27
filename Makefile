@@ -7,11 +7,6 @@ ABI       := arm64-v8a
 ENGINE    := podman
 
 KMIS :=        \
-    android12-5.10  \
-    android13-5.10  \
-    android13-5.15  \
-    android14-5.15  \
-    android14-6.1   \
     android15-6.6   \
     android16-6.12  \
     android17-6.18
@@ -26,7 +21,7 @@ SIGN_ALIAS := df-ksu
 
 LKM_SRCS    := lkm/dfroot.c lkm/Makefile
 LKM_KOS     := $(KMIS:%=app/src/main/jni/ko/dfroot-%.ko)
-APK_SRCS    := $(wildcard app/src/main/java/df/root/*.java \
+APK_SRCS    := $(wildcard app/src/main/java/com/li/df/*.java \
                                app/src/main/jni/*.c app/src/main/jni/*.h \
                                app/src/main/jni/*.S app/src/main/jni/*.inc \
                                app/src/main/res/layout/*.xml \
@@ -80,7 +75,7 @@ $(APK): signing.properties $(LKM_KOS) $(APK_SRCS)
 	@printf '\033[1;35m  → gradle assembleRelease\033[0m\n'
 	./gradlew :app:assembleRelease
 	mkdir -p $(dir $@)
-	cp app/build/outputs/apk/release/dirtyfrag.apk $@
+	cp app/build/outputs/apk/release/DFRoot_*.apk $@
 	@printf '\033[1;32m  ✔  DFRoot APK  →  $@\033[0m\n'
 
 clean:

@@ -5,7 +5,7 @@ enable_language(ASM)
 set(JNI_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
 set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -I${JNI_DIR}")
-set(CMAKE_C_FLAGS   "${CMAKE_C_FLAGS}-I${JNI_DIR} -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -Wall -Wextra -fno-stack-protector -fomit-frame-pointer")
+set(CMAKE_C_FLAGS   "${CMAKE_C_FLAGS} ${C_FLAGS} -I${JNI_DIR} -Wall -Wextra -fno-stack-protector -fomit-frame-pointer")
 
 set(SPLICEHELPER "${JNI_DIR}/splicehelper")
 add_custom_command(
@@ -23,11 +23,6 @@ add_custom_command(
 add_custom_target(splicehelper_bin DEPENDS "${SPLICEHELPER}")
 
 set(KO_FILES
-    "${JNI_DIR}/ko/dfroot-android12-5.10.ko"
-    "${JNI_DIR}/ko/dfroot-android13-5.10.ko"
-    "${JNI_DIR}/ko/dfroot-android13-5.15.ko"
-    "${JNI_DIR}/ko/dfroot-android14-5.15.ko"
-    "${JNI_DIR}/ko/dfroot-android14-6.1.ko"
     "${JNI_DIR}/ko/dfroot-android15-6.6.ko"
     "${JNI_DIR}/ko/dfroot-android16-6.12.ko"
     "${JNI_DIR}/ko/dfroot-android17-6.18.ko"

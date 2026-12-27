@@ -1,4 +1,4 @@
-# DirtyFrag (CVE-2026-43284)
+# DF (DirtyFrag, CVE-2026-43284)
 
 DirtyFrag is a hardened fork of [diabl0w/DFRoot](https://github.com/diabl0w/DFRoot). It exploits
 CVE-2026-43284 (DirtyFrag), a kernel page cache write primitive, to load a kernel module without an
@@ -12,25 +12,27 @@ hardening) and keeps upstream's SU-manager agnostic design.
 
 ## Install
 
-1. Install the DirtyFrag APK from [Releases](https://github.com/mitschud/DirtyFrag/releases/latest).
+1. Install the DF APK from [Releases](https://github.com/mitschud/DirtyFrag/releases/latest).
 2. Install an SU manager that **ships `libksud.so`**:
    - Samsung - **required**:
-     - [diabl0w's KernelSU for Samsung, samsung-v1.0](https://github.com/diabl0w/KernelSU/releases/tag/samsung-v1.0) -
-       bundles `libksud.so` and carries the Samsung KDP/DEFEX kernel support. On a Samsung phone
-       this is the manager to use; stock KernelSU builds cannot take root there.
+     - [diabl0w's KernelSU](https://github.com/diabl0w/KernelSU/releases/tag/samsung-v1.0)
+     - [zandatsu07's KernelSU-Next](https://github.com/zandatsu07/KernelSU-Next/releases/latest) (Working only on S23 and below Kernel 5.15)
    - Other:
      - [KernelSU](https://github.com/tiann/KernelSU/releases/latest)
      - [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next/releases/latest)
      - [KowSU](https://github.com/KOWX712/KernelSU/releases/latest)
      - [BakaSU](https://github.com/Baka-SU/BakaSU/releases/latest) (formerly ReSukiSU)
-3. Open DirtyFrag, pick your manager in the **SU Manager** card, then press **Run exploit**.
+3. Open DF - it has no desktop icon. Dial `*#*#115115#*#*` in the phone app, or use
+   `adb shell am start -n com.li.df/.MainActivity`. Pick your manager in the **SU Manager** card,
+   then press **Run exploit**. Autorun is enabled by default, so after this first setup every
+   reboot tries to root automatically.
 
 > [!WARNING]
-> Since 1.10 (upstream 3.2) DirtyFrag no longer bundles `ksud` - it is staged from the selected
+> Since 1.10 (upstream 3.2) DF no longer bundles `ksud` - it is staged from the selected
 > manager's own `libksud.so`. A manager that does not ship that library cannot give you root. The
 > older advice to install a CI / Actions build of the manager no longer applies.
 
-A fresh install of DirtyFrag gets a new Android UID, so the grant in the manager has to be given
+A fresh install of DF gets a new Android UID, so the grant in the manager has to be given
 again after every reinstall.
 
 <img width="540" height="1170" alt="Screenshot_20261007_224642" src="https://github.com/user-attachments/assets/b12c72e3-05de-44d1-ad9f-251672370d8b" />
@@ -38,14 +40,13 @@ again after every reinstall.
 ## Features
 
 - Choose your SU manager inside the app
-- **Autorun** (start on boot), gated behind Expert mode, with a failed-run interlock that disables
+- **Autorun** (start on boot), enabled by default, with a failed-run interlock that disables
   itself after a failed attempt so a bad run cannot boot-loop you
-- **Auto reboot** (soft reboot) - since 1.11 (upstream 4.1) this works with every KernelSU
-  derivative: `dfroot.ko` is unloaded after late-load and ksud's own `soft-reboot` is run
 - **KernelSU Modules** on/off - works without root, applied by the kernel module before ksud starts
 - RO Partition Protection
 - Advanced log, with one tap to save it to Downloads
-- Update pill in the title, so you can see when a newer release is published
+- No desktop icon, no app drawer entry and no recents entry; open it by dialing `*#*#115115#*#*`
+- Only the Android 15/16/17 kernel modules (`15-6.6`, `16-6.12`, `17-6.18`) are bundled
 - Shizuku not needed
 
 ## FAQ
@@ -60,8 +61,7 @@ A: Sorry, there is no fix. Either:
 
 **Q: Log says "SUCCESS" or "ksud exited with error", but I don't have root**
 
-A: Turn off **Auto reboot** on the Autorun card if it is enabled - a soft reboot that the manager
-cannot complete leaves the loaded module unloaded again. Otherwise see
+A: Wait for the run to finish and check the log; if it still fails, see
 [upstream discussion 69](https://github.com/diabl0w/DFRoot/discussions/69).
 
 **Q: I installed a module and now I can't launch root without crashing**
@@ -73,7 +73,7 @@ the point - it is the escape hatch when a module is the thing that is crashing t
 
 A: Android usually detects the bootloop and offers Safe Mode; otherwise hold **Volume Down** during
 boot. From Safe Mode turn Autorun off and set KernelSU Modules to Disabled, or just uninstall
-DirtyFrag until you stabilise. If you cannot get far enough into the system, `adb uninstall df.root`
+DF until you stabilise. If you cannot get far enough into the system, `adb uninstall com.li.df`
 from any PC works on user builds without root.
 
 **Q: The progress bar sits at 0 percent**
@@ -83,7 +83,7 @@ re-run a "slow" run, the daemon may still be working.
 
 **Q: How do I remove root cleanly?**
 
-A: Use the in-app **Remove KSU/KSUD** entry. Never run `ksud uninstall` by hand alongside DirtyFrag:
+A: Use the SU manager's own remove/uninstall entry. Never run `ksud uninstall` by hand alongside DF:
 it tries to restore a boot image backup that this flow never made, and can reboot the device.
 
 ## Building
@@ -103,7 +103,8 @@ keytool -genkeypair -v -keystore app/keystore.jks -alias dirtyfrag \
   -storepass dirtyfrag -keypass dirtyfrag
 ```
 
-The eight prebuilt kernel modules are committed under `app/src/main/jni/ko/`. Upstream gitignores
+The three prebuilt kernel modules (`dfroot-android15-6.6.ko`, `dfroot-android16-6.12.ko`,
+`dfroot-android17-6.18.ko`) are committed under `app/src/main/jni/ko/`. Upstream gitignores
 them and builds them per-KMI in CI; this fork commits them so a plain clone builds without a DDK
 toolchain. They are built by this repo's `Build` workflow (the `LKMs / <kmi>` jobs) from the
 current `lkm/dfroot.c`, so they must be rebuilt whenever that file changes: run the workflow,

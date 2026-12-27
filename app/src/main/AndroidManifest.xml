@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -9,39 +8,37 @@
          installed app and keeps only the ones that actually ship libksud.so, so a
          fixed <queries> allow-list is no longer enough. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-
-    <!-- MANAGE_EXTERNAL_STORAGE：Android 13+ 下读写 Download 目录的唯一途径
-         用户需要在系统设置里手动授权"所有文件访问权限" -->
-    <uses-permission
-        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
-        tools:ignore="ScopedStorage" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-    <uses-permission
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
     <application
-        android:label="DirtyFrag"
+        android:label="DF"
         android:allowBackup="false"
+        android:debuggable="true"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.DirtyFrag">
 
+        <!-- No MAIN/LAUNCHER intent-filter: the app has no desktop icon.
+             Open it by dialing *#*#115115#*#* (SecretCodeReceiver) or with
+             adb shell am start -n com.li.df/.MainActivity. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="portrait">
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait" />
+
+        <receiver
+            android:name=".SecretCodeReceiver"
+            android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="android.provider.Telephony.SECRET_CODE" />
+                <data
+                    android:scheme="android_secret_code"
+                    android:host="115115" />
             </intent-filter>
-        </activity>
+        </receiver>
 
         <receiver
             android:name=".BootReceiver"
             android:directBootAware="true"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />

@@ -3,14 +3,14 @@
     native <methods>;
 }
 
-# Keep the app package: exp.c does FindClass("df/root/IReporter") and
-# view binding generates df.root.databinding.* referenced reflectively.
--keep class df.root.** { *; }
--keep class df.root.databinding.** { *; }
+# Keep the app package: exp.c does FindClass("com/li/df/IReporter") and
+# view binding generates com.li.df.databinding.* referenced reflectively.
+-keep class com.li.df.** { *; }
+-keep class com.li.df.databinding.** { *; }
 
 # Keep click-handler wiring used by Material components.
 -keepclassmembers class * {
     void *Click(...);
 }
 
--dontwarn df.root.**
+-dontwarn com.li.df.**

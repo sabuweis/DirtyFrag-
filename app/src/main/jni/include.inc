@@ -202,7 +202,7 @@
 
   // simulate a pop operation
   .macro pop R:req
-      ldr     \R, [sp], 16
+      ldr     \Rn, [sp], 16
   .endm
 
 // Save x0 to filename for debugging.

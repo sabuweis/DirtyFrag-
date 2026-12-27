@@ -9,9 +9,8 @@
 #include <unistd.h>
 
 #define BLKROSET   0x125d
-#define KSUD_STAGE "/data/user_de/0/df.root/ksud"
-#define KSUD       "/data/adb/ksud"
-#define PREFS_PATH "/data/user_de/0/df.root/shared_prefs/dfroot.xml"
+#define KSUD_STAGE "/data/user_de/0/com.li.df/ksud"
+#define PREFS_PATH "/data/user_de/0/com.li.df/shared_prefs/dfroot.xml"
 #define MODULES_DIR "/data/adb/modules"
 
 static int pref_true(const char *buf, const char *key)
@@ -25,8 +24,7 @@ static int pref_true(const char *buf, const char *key)
     return v && tag_end && v < tag_end;
 }
 
-static int read_prefs(char *su_manager, size_t su_manager_size, int *soft_reboot,
-                      int *disable_modules)
+static int read_prefs(char *su_manager, size_t su_manager_size, int *disable_modules)
 {
     int fd = open(PREFS_PATH, O_RDONLY);
     if (fd < 0) return -1;
@@ -47,7 +45,6 @@ static int read_prefs(char *su_manager, size_t su_manager_size, int *soft_reboot
     memcpy(su_manager, p, len);
     su_manager[len] = '\0';
 
-    *soft_reboot = pref_true(buf, "soft_reboot");
     *disable_modules = pref_true(buf, "disable_modules");
 
     return 0;
@@ -118,36 +115,6 @@ static int set_partitions_ro(void)
     return 0;
 }
 
-static int late_load_running(void)
-{
-    DIR *d = opendir("/proc");
-    if (!d)
-        return 0;
-    struct dirent *e;
-    char path[64], buf[256];
-    int found = 0;
-    while ((e = readdir(d)) != NULL) {
-        char *end;
-        strtol(e->d_name, &end, 10);
-        if (*end) continue;
-        snprintf(path, sizeof(path), "/proc/%s/cmdline", e->d_name);
-        int fd = open(path, O_RDONLY | O_CLOEXEC);
-        if (fd < 0) continue;
-        int n = read(fd, buf, sizeof(buf) - 1);
-        close(fd);
-        if (n <= 0) continue;
-        buf[n] = '\0';
-        for (int i = 0; i < n; i++)
-            if (!buf[i]) buf[i] = ' ';
-        if (strstr(buf, "ksud") && strstr(buf, "late-load")) {
-            found = 1;
-            break;
-        }
-    }
-    closedir(d);
-    return found;
-}
-
 static int run_ctx(const char *ctx, char *const argv[])
 {
     pid_t pid = fork();
@@ -197,8 +164,8 @@ int main(void)
 {
     touch("/dev/dfm1");
     char su_manager[256];
-    int soft_reboot, disable_mods;
-    if (read_prefs(su_manager, sizeof(su_manager), &soft_reboot, &disable_mods) != 0) {
+    int disable_mods;
+    if (read_prefs(su_manager, sizeof(su_manager), &disable_mods) != 0) {
         touch("/dev/dfme0");
         return 1;
     }
@@ -222,10 +189,6 @@ int main(void)
     touch("/dev/dfm5");
     if (run_ctx(NULL, (char *[]){ KSUD_STAGE, "late-load", "--package-name", su_manager, NULL }) == 0) {
         touch("/dev/dfm6");
-        if (soft_reboot) {
-            while (late_load_running()) sleep(1);
-            run_ctx("u:r:ksu:s0", (char *[]){ KSUD, "soft-reboot", NULL });
-        }
     } else {
         touch("/dev/dfme2");
     }
