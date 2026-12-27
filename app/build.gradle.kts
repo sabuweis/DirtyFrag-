@@ -5,19 +5,14 @@ plugins {
 android {
     namespace = "com.li.df"
     compileSdk = 37
-
     defaultConfig {
         applicationId = "com.li.df"
         minSdk = 32
         targetSdk = 37
         versionCode = 32
         versionName = "1.15"
-
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
-
     signingConfigs {
         create("keystore") {
             storeFile = file("keystore.jks")
@@ -26,61 +21,25 @@ android {
             keyPassword = "dirtyfrag"
         }
     }
-
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("keystore")
-        }
+        debug { signingConfig = signingConfigs.getByName("keystore") }
         release {
             signingConfig = signingConfigs.getByName("keystore")
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-
-// AGP 9 removed the old applicationVariants API; this is the replacement.
-androidComponents {
-    onVariants { variant ->
-        variant.outputs.forEach { output ->
-            output.outputFileName.set("dirtyfrag.apk")
+    androidComponents {
+        onVariants { variant ->
+            variant.outputs.forEach { output -> output.outputFileName.set("dirtyfrag.apk") }
         }
     }
-}
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    lint {
-        checkReleaseBuilds = false
-    }
-
-    buildFeatures {
-        viewBinding = true
-        // The toolbar title reads BuildConfig.VERSION_NAME, so the title
-        // can never fall behind versionName again.
-        buildConfig = true
-    }
-
-    externalNativeBuild {
-        cmake {
-            path("src/main/jni/CMakeLists.txt")
-        }
-    }
-
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-    }
-}
-
-dependencies {
-    implementation(libs.androidx.appcompat)
-    implementation(libs.material)
-    implementation(libs.androidx.constraintlayout)
+    lint { checkReleaseBuilds = false }
+    externalNativeBuild { cmake { path("src/main/jni/CMakeLists.txt") } }
+    packaging { jniLibs { useLegacyPackaging = true } }
 }

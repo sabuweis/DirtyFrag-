@@ -11,20 +11,8 @@
 #define BLKROSET   0x125d
 #define KSUD_STAGE "/data/user_de/0/com.li.df/ksud"
 #define PREFS_PATH "/data/user_de/0/com.li.df/shared_prefs/dfroot.xml"
-#define MODULES_DIR "/data/adb/modules"
 
-static int pref_true(const char *buf, const char *key)
-{
-    char needle[64];
-    snprintf(needle, sizeof(needle), "name=\"%s\"", key);
-    char *p = strstr(buf, needle);
-    if (!p) return 0;
-    char *tag_end = strchr(p, '>');
-    char *v = strstr(p, "value=\"true\"");
-    return v && tag_end && v < tag_end;
-}
-
-static int read_prefs(char *su_manager, size_t su_manager_size, int *disable_modules)
+static int read_prefs(char *su_manager, size_t su_manager_size)
 {
     int fd = open(PREFS_PATH, O_RDONLY);
     if (fd < 0) return -1;
@@ -44,8 +32,6 @@ static int read_prefs(char *su_manager, size_t su_manager_size, int *disable_mod
     if (len == 0 || len >= su_manager_size) return -1;
     memcpy(su_manager, p, len);
     su_manager[len] = '\0';
-
-    *disable_modules = pref_true(buf, "disable_modules");
 
     return 0;
 }
@@ -140,32 +126,11 @@ static void touch(const char *path)
         close(fd);
 }
 
-/* Mark every installed module disabled before ksud runs. A broken module
- * otherwise loads on the next boot and bootloops the device. */
-static int disable_modules(void)
-{
-    DIR *dir = opendir(MODULES_DIR);
-    if (!dir)
-        return -1;
-
-    struct dirent *ent;
-    while ((ent = readdir(dir))) {
-        if (ent->d_name[0] == '.')
-            continue;
-        char path[256];
-        snprintf(path, sizeof(path), MODULES_DIR "/%s/disable", ent->d_name);
-        touch(path);
-    }
-    closedir(dir);
-    return 0;
-}
-
 int main(void)
 {
     touch("/dev/dfm1");
     char su_manager[256];
-    int disable_mods;
-    if (read_prefs(su_manager, sizeof(su_manager), &disable_mods) != 0) {
+    if (read_prefs(su_manager, sizeof(su_manager)) != 0) {
         touch("/dev/dfme0");
         return 1;
     }
@@ -177,14 +142,6 @@ int main(void)
     touch("/dev/dfm3");
     if (set_partitions_ro())
         touch("/dev/dfmw1");
-
-    if (disable_mods) {
-        touch("/dev/dfm4");
-        if (disable_modules()) {
-            touch("/dev/dfme1");
-            return 1;
-        }
-    }
 
     touch("/dev/dfm5");
     if (run_ctx(NULL, (char *[]){ KSUD_STAGE, "late-load", "--package-name", su_manager, NULL }) == 0) {

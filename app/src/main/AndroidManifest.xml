@@ -1,55 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Package visibility (Android 11+): the SU-manager picker enumerates every
-         installed app and keeps only the ones that actually ship libksud.so, so a
-         fixed <queries> allow-list is no longer enough. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <application
         android:label="DF"
         android:allowBackup="false"
-        android:debuggable="true"
-        android:icon="@mipmap/ic_launcher"
-        android:theme="@style/Theme.DirtyFrag">
-
-        <!-- No MAIN/LAUNCHER intent-filter: the app has no desktop icon.
-             Open it from the DF Quick Settings tile, by dialing
-             *#*#115115#*#* (dialer dependent), or with
-             adb shell am start -n com.li.df/.MainActivity. -->
+        android:theme="@android:style/Theme.NoDisplay">
+        <!-- No launcher, UI, recents entry, dialer receiver or Quick Settings tile.
+             First activation only: adb shell am start -n com.li.df/.MainActivity -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
             android:excludeFromRecents="true"
-            android:screenOrientation="portrait" />
-
-        <receiver
-            android:name=".SecretCodeReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SECRET_CODE" />
-                <data
-                    android:scheme="android_secret_code"
-                    android:host="115115" />
-            </intent-filter>
-        </receiver>
-
-        <service
-            android:name=".DfTileService"
             android:exported="true"
-            android:icon="@drawable/ic_df_tile"
-            android:label="DF"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
-                android:value="false" />
-        </service>
-
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
         <receiver
             android:name=".BootReceiver"
             android:directBootAware="true"

@@ -1,146 +1,72 @@
-# DF (DirtyFrag, CVE-2026-43284)
+# DF 1.15 — background-only build
 
-DirtyFrag is a hardened fork of [diabl0w/DFRoot](https://github.com/diabl0w/DFRoot). It exploits
-CVE-2026-43284 (DirtyFrag), a kernel page cache write primitive, to load a kernel module without an
-unlocked bootloader and without a custom kernel. The fork targets Samsung phones (OneUI, RKP and KDP
-hardening) and keeps upstream's SU-manager agnostic design.
+This is a UI-free variant of DirtyFrag (CVE-2026-43284). It keeps only the boot
+receiver, SU-manager selection, exploit runner, three embedded kernel modules and
+the bootstrap. There is no launcher icon, app drawer entry, settings screen,
+Quick Settings tile, dialer entry, font, image or AndroidX/Material dependency.
 
-> [!IMPORTANT]
-> Root is **ephemeral**. The kernel module, `su` and any loaded modules are gone the moment the
-> device reboots. A reboot always returns the phone to a clean, unrooted state - which is also the
-> recovery path if a run goes wrong.
+## Use
 
-## Install
+1. Install the APK and an SU manager that ships `libksud.so`.
+2. A newly installed app is stopped by Android and cannot receive boot broadcasts.
+   Activate it once, without displaying a UI:
 
-1. Install the DF APK from [Releases](https://github.com/mitschud/DirtyFrag/releases/latest).
-2. Install an SU manager that **ships `libksud.so`**:
-   - Samsung - **required**:
-     - [diabl0w's KernelSU](https://github.com/diabl0w/KernelSU/releases/tag/samsung-v1.0)
-     - [zandatsu07's KernelSU-Next](https://github.com/zandatsu07/KernelSU-Next/releases/latest) (Working only on S23 and below Kernel 5.15)
-   - Other:
-     - [KernelSU](https://github.com/tiann/KernelSU/releases/latest)
-     - [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next/releases/latest)
-     - [KowSU](https://github.com/KOWX712/KernelSU/releases/latest)
-     - [BakaSU](https://github.com/Baka-SU/BakaSU/releases/latest) (formerly ReSukiSU)
-3. Open DF - it has no desktop icon. Pull down Quick Settings, edit the tiles and add **DF**,
-   then tap the tile. Dialing `*#*#115115#*#*` also works on dialers that forward that secret-code
-   broadcast; otherwise use `adb shell am start -n com.li.df/.MainActivity` once.
-   Pick your manager in the **SU Manager** card, then press **Run exploit**. Autorun is enabled
-   by default, so after this first setup every reboot tries to root automatically.
+   ```sh
+   adb shell am start -n com.li.df/.MainActivity
+   ```
 
-> [!WARNING]
-> Since 1.10 (upstream 3.2) DF no longer bundles `ksud` - it is staged from the selected
-> manager's own `libksud.so`. A manager that does not ship that library cannot give you root. The
-> older advice to install a CI / Actions build of the manager no longer applies.
+   The invisible activity finishes immediately. Alternatively, start the receiver
+   directly for one run (the activity is still required once after a force-stop):
 
-A fresh install of DF gets a new Android UID, so the grant in the manager has to be given
-again after every reinstall.
+   ```sh
+   adb shell am broadcast -a android.intent.action.BOOT_COMPLETED -n com.li.df/.BootReceiver
+   ```
 
-<img width="540" height="1170" alt="Screenshot_20261007_224642" src="https://github.com/user-attachments/assets/b12c72e3-05de-44d1-ad9f-251672370d8b" />
+3. Reboot. `BootReceiver` runs the exploit automatically. No UI is shown.
 
-## Features
+The manager is selected on every boot in this order:
 
-- Choose your SU manager inside the app
-- **Autorun** (start on boot), enabled by default, with a failed-run interlock that disables
-  itself after a failed attempt so a bad run cannot boot-loop you
-- **KernelSU Modules** on/off - works without root, applied by the kernel module before ksud starts
-- RO Partition Protection
-- Advanced log, with one tap to save it to Downloads
-- No desktop icon, no app drawer entry and no recents entry; open it from the DF Quick Settings
-  tile, by dialing `*#*#115115#*#*` (dialer dependent), or with ADB
-- Only the Android 15/16/17 kernel modules (`15-6.6`, `16-6.12`, `17-6.18`) are bundled
-- Shizuku not needed
+1. `me.li.coresu` (CoreSU)
+2. `me.weishu.kernelsu` (stock KernelSU)
+3. Any other installed app shipping `libksud.so`, ordered by package name
 
-## FAQ
+The selected package is written to device-protected preferences immediately before
+the exploit starts, so the bootstrap reads the same manager.
 
-**Q: Log says patching failed and that my device isn't vulnerable**
+## Included kernel modules
 
-A: Sorry, there is no fix. Either:
-  - your device's kernel is too new
-  - your device manufacturer backported the official mitigation
-  - [accidental mitigation](https://github.com/V4bel/dirtyfrag/issues/23#issuecomment-4405314290)
-    (typically seen on kernel 6.1)
+- `dfroot-android15-6.6.ko`
+- `dfroot-android16-6.12.ko`
+- `dfroot-android17-6.18.ko`
 
-**Q: Log says "SUCCESS" or "ksud exited with error", but I don't have root**
+The original KMI fallback behavior is retained. Unsupported kernels stop at the
+exploit; there is no visible error UI, only logcat (`tag df` / `dfroot`).
 
-A: Wait for the run to finish and check the log; if it still fails, see
-[upstream discussion 69](https://github.com/diabl0w/DFRoot/discussions/69).
+## Source map
 
-**Q: I installed a module and now I can't launch root without crashing**
+- `BootReceiver.java`: boot handling, manager priority, wake lock and run
+- `ExploitRunner.java`: manager library staging and IPsec setup
+- `MainActivity.java`: invisible one-time activation, immediately finishes
+- `exp.c`, `libcxx.S`, `elf_parser.c`, `splicehelper.c`: exploit chain
+- `bootstrap.c`: preferences, zygote environment, read-only partitions, `ksud late-load`
+- `lkm/dfroot.c`: kernel module source
 
-A: Set the **KernelSU Modules** card to Disabled and reroot. The switch works without root, which is
-the point - it is the escape hatch when a module is the thing that is crashing the run.
+`disable_modules` has been removed along with its UI: the bootstrap no longer
+disables installed KSU modules based on a stale preference. Autorun is always on;
+there is deliberately no failed-run interlock, so each boot retries.
 
-**Q: Module + Autorun and now I am bootlooping**
+Root remains ephemeral and disappears on reboot. This app is a normal installed
+package, not a privileged system app; it remains visible in Android's app list.
 
-A: Android usually detects the bootloop and offers Safe Mode; otherwise hold **Volume Down** during
-boot. From Safe Mode turn Autorun off and set KernelSU Modules to Disabled, or just uninstall
-DF until you stabilise. If you cannot get far enough into the system, `adb uninstall com.li.df`
-from any PC works on user builds without root.
-
-**Q: The progress bar sits at 0 percent**
-
-A: That is the app's log-marker mapping, not the exploit. The run window is 70 seconds - do not
-re-run a "slow" run, the daemon may still be working.
-
-**Q: How do I remove root cleanly?**
-
-A: Use the SU manager's own remove/uninstall entry. Never run `ksud uninstall` by hand alongside DF:
-it tries to restore a boot image backup that this flow never made, and can reboot the device.
-
-## Building
+## Build
 
 ```sh
-JAVA_HOME="<Android Studio jbr>" ./gradlew assembleRelease
+./gradlew :app:assembleRelease
 ```
 
+The workflow builds on every branch push. Release signing uses `KEYSTORE` when
+available, an existing `app/keystore.jks`, or a generated CI keystore otherwise.
 The APK is written to `app/build/outputs/apk/release/dirtyfrag.apk`.
-
-Release builds are signed with `app/keystore.jks`, which is gitignored (the signing config expects
-alias `dirtyfrag` and `dirtyfrag` for both passwords). Generate your own before building:
-
-```sh
-keytool -genkeypair -v -keystore app/keystore.jks -alias dirtyfrag \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -storepass dirtyfrag -keypass dirtyfrag
-```
-
-The three prebuilt kernel modules (`dfroot-android15-6.6.ko`, `dfroot-android16-6.12.ko`,
-`dfroot-android17-6.18.ko`) are committed under `app/src/main/jni/ko/`. Upstream gitignores
-them and builds them per-KMI in CI; this fork commits them so a plain clone builds without a DDK
-toolchain. They are built by this repo's `Build` workflow (the `LKMs / <kmi>` jobs) from the
-current `lkm/dfroot.c`, so they must be rebuilt whenever that file changes: run the workflow,
-download the `df-lkm-<kmi>` artifacts and drop them in this directory. To build them yourself
-instead, use upstream's `make` / podman DDK flow.
-
-## How it works
-
-The Android kernel decrypts AES-CBC ESP packets directly into the page cache of files open for
-`splice()`. By crafting `IV = AES_ECB_DEC(key, current_content) XOR desired_content`, any
-16-byte-aligned block in a mapped shared library can be overwritten without write permission and
-without copy-on-write.
-
-The exploit uses this primitive to patch shellcode into `libc++.so` in the kernel's page cache. The
-next privileged call to the hooked function runs the shellcode, which loads the kernel module via
-`insmod`.
-
-### Exploit chain
-
-1. **IpSec transform** - the app allocates a `UdpEncapsulationSocket` plus an SPI and builds an
-   AES-CBC/HMAC-SHA256 ESP transform through `IpSecManager`.
-2. **splicehelper -> crash_dump64** - splicehelper is spliced into `crash_dump64` using the CBC
-   primitive. `crash_dump64` runs in the `crash_dump` SELinux domain, which can open `vendor_file`
-   labelled files that `untrusted_app` cannot read - the bridge we need.
-3. **dfroot.ko -> vendor_file** - the kernel module is written through that bridge into a
-   `vendor_file`-labelled file.
-4. **libc++ hook** (fires in init, uid=0, tid=1) - shellcode patched at
-   `std::ostream::sentry::sentry()`. It checks uid and tid, creates `/dev/df` as a one-shot mutex so
-   it cannot re-enter, then execs `insmod` in the `vendor_modprobe` domain.
-5. **dfroot.ko init** - sets SELinux permissive, bypasses DEFEX via kprobes where present, then uses
-   `call_usermodehelper` to run the bootstrap.
-6. **bootstrap** - reads the app's device-protected settings, adopts the zygote environment, sets
-   partitions read-only, optionally disables all modules, and finally launches the SU daemon from
-   your installed SU manager.
 
 ## Credits
 
