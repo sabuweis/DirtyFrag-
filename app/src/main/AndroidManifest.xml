@@ -16,7 +16,8 @@
         android:theme="@style/Theme.DirtyFrag">
 
         <!-- No MAIN/LAUNCHER intent-filter: the app has no desktop icon.
-             Open it by dialing *#*#115115#*#* (SecretCodeReceiver) or with
+             Open it from the DF Quick Settings tile, by dialing
+             *#*#115115#*#* (dialer dependent), or with
              adb shell am start -n com.li.df/.MainActivity. -->
         <activity
             android:name=".MainActivity"
@@ -34,6 +35,20 @@
                     android:host="115115" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".DfTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_df_tile"
+            android:label="DF"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
 
         <receiver
             android:name=".BootReceiver"

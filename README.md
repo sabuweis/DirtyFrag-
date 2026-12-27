@@ -22,10 +22,11 @@ hardening) and keeps upstream's SU-manager agnostic design.
      - [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next/releases/latest)
      - [KowSU](https://github.com/KOWX712/KernelSU/releases/latest)
      - [BakaSU](https://github.com/Baka-SU/BakaSU/releases/latest) (formerly ReSukiSU)
-3. Open DF - it has no desktop icon. Dial `*#*#115115#*#*` in the phone app, or use
-   `adb shell am start -n com.li.df/.MainActivity`. Pick your manager in the **SU Manager** card,
-   then press **Run exploit**. Autorun is enabled by default, so after this first setup every
-   reboot tries to root automatically.
+3. Open DF - it has no desktop icon. Pull down Quick Settings, edit the tiles and add **DF**,
+   then tap the tile. Dialing `*#*#115115#*#*` also works on dialers that forward that secret-code
+   broadcast; otherwise use `adb shell am start -n com.li.df/.MainActivity` once.
+   Pick your manager in the **SU Manager** card, then press **Run exploit**. Autorun is enabled
+   by default, so after this first setup every reboot tries to root automatically.
 
 > [!WARNING]
 > Since 1.10 (upstream 3.2) DF no longer bundles `ksud` - it is staged from the selected
@@ -45,7 +46,8 @@ again after every reinstall.
 - **KernelSU Modules** on/off - works without root, applied by the kernel module before ksud starts
 - RO Partition Protection
 - Advanced log, with one tap to save it to Downloads
-- No desktop icon, no app drawer entry and no recents entry; open it by dialing `*#*#115115#*#*`
+- No desktop icon, no app drawer entry and no recents entry; open it from the DF Quick Settings
+  tile, by dialing `*#*#115115#*#*` (dialer dependent), or with ADB
 - Only the Android 15/16/17 kernel modules (`15-6.6`, `16-6.12`, `17-6.18`) are bundled
 - Shizuku not needed
 
