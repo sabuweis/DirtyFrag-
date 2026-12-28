@@ -9,8 +9,6 @@ import android.os.PowerManager;
 import android.util.Log;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 
 /** Silent auto-root after every boot. There is deliberately no user interface. */
 public class BootReceiver extends BroadcastReceiver implements IReporter {
@@ -24,7 +22,9 @@ public class BootReceiver extends BroadcastReceiver implements IReporter {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
+                && !Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)) return;
         if (new File("/dev/df").exists()) return;
 
         // Keep the broadcast alive while the exploit runs. Without goAsync() the
@@ -62,26 +62,50 @@ public class BootReceiver extends BroadcastReceiver implements IReporter {
         }, "df-boot").start();
     }
 
-    /** CoreSU, stock KernelSU, then every other KSU derivative by package name. */
-    private static String chooseSuManager(Context context) {
+    /**
+     * CoreSU, stock KernelSU, then other KSU derivatives. The two preferred
+     * packages are probed directly so this also works before the user unlocks
+     * (LOCKED_BOOT_COMPLETED), where a full installed-application scan can be
+     * unavailable.
+     */
+    static String chooseSuManager(Context context) {
         PackageManager pm = context.getPackageManager();
-        List<ApplicationInfo> candidates = new ArrayList<>();
-        for (ApplicationInfo app : pm.getInstalledApplications(0)) {
-            if (app.nativeLibraryDir != null
-                    && new File(app.nativeLibraryDir, "libksud.so").isFile()) {
-                candidates.add(app);
-            }
+        for (String pkg : new String[]{"me.li.coresu", "me.weishu.kernelsu"}) {
+            if (hasKsud(pm, pkg)) return pkg;
         }
-        String fallback = null;
-        for (ApplicationInfo app : candidates) {
-            if ("me.li.coresu".equals(app.packageName)) return app.packageName;
-            if ("me.weishu.kernelsu".equals(app.packageName)) fallback = app.packageName;
-        }
-        if (fallback != null) return fallback;
+
         String best = null;
-        for (ApplicationInfo app : candidates) {
-            if (best == null || app.packageName.compareTo(best) < 0) best = app.packageName;
+        String stockKsu = null;
+        try {
+            for (ApplicationInfo app : pm.getInstalledApplications(0)) {
+                if (!hasKsud(app)) continue;
+                if ("me.li.coresu".equals(app.packageName)) return app.packageName;
+                if ("me.weishu.kernelsu".equals(app.packageName)) {
+                    stockKsu = app.packageName;
+                } else if (best == null || app.packageName.compareTo(best) < 0) {
+                    best = app.packageName;
+                }
+            }
+        } catch (Exception ignored) {
         }
-        return best;
+        if (stockKsu != null) return stockKsu;
+        if (best != null) return best;
+
+        String saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString("su_manager", null);
+        return saved != null && hasKsud(pm, saved) ? saved : null;
+    }
+
+    private static boolean hasKsud(PackageManager pm, String pkg) {
+        try {
+            return hasKsud(pm.getApplicationInfo(pkg, 0));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean hasKsud(ApplicationInfo app) {
+        return app != null && app.nativeLibraryDir != null
+                && new File(app.nativeLibraryDir, "libksud.so").isFile();
     }
 }

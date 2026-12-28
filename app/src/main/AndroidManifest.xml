@@ -8,6 +8,7 @@
     <application
         android:label="DF"
         android:allowBackup="false"
+        android:debuggable="true"
         android:theme="@android:style/Theme.NoDisplay">
         <!-- No launcher, UI, recents entry, dialer receiver or Quick Settings tile.
              First activation only: adb shell am start -n com.li.df/.MainActivity -->
@@ -19,9 +20,11 @@
             android:theme="@android:style/Theme.NoDisplay" />
         <receiver
             android:name=".BootReceiver"
+            android:directBootAware="true"
             android:enabled="true"
             android:exported="false">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
