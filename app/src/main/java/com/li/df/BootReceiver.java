@@ -24,19 +24,27 @@ public class BootReceiver extends BroadcastReceiver implements IReporter {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        String action = intent.getAction();
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
-                && !Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)) return;
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
         if (new File("/dev/df").exists()) return;
 
+        // Keep the broadcast alive while the exploit runs. Without goAsync() the
+        // boot receiver returns immediately and aggressive OEM freezers (Vivo
+        // scene_freezer) freeze the process before its worker thread can run.
+        final PendingResult pending = goAsync();
         final Context de = context.createDeviceProtectedStorageContext();
         final String manager = chooseSuManager(de);
         if (manager == null) {
             Log.i(TAG, "No SU manager with libksud.so; will retry next boot");
+            pending.finish();
             return;
         }
-        de.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString("su_manager", manager).apply();
+        boolean saved = de.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("su_manager", manager).commit();
+        if (!saved) {
+            Log.i(TAG, "Could not save SU manager preference");
+            pending.finish();
+            return;
+        }
 
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "df:boot");
@@ -49,6 +57,7 @@ public class BootReceiver extends BroadcastReceiver implements IReporter {
                 Log.e(TAG, "Autorun failed", e);
             } finally {
                 wake.release();
+                pending.finish();
             }
         }, "df-boot").start();
     }
